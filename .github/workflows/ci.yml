@@ -53,6 +53,10 @@ jobs:
       - name: Build Release
         run: dotnet build WsjtxUtils.sln -c Release --no-restore -warnaserror
 
+      - name: Route the test multicast group over loopback
+        if: runner.os == 'macOS'
+        run: sudo route -n add -host 239.1.1.1 -interface lo0
+
       - name: Run tests
         run: >
           dotnet test WsjtxUtils.sln -c Release --no-build --no-restore
