@@ -60,3 +60,5 @@ Expected output is `Callsign: EA9ACR, report: -15`. This exchange contains a sig
 Use [WsjtxUtils.WsjtxUdpServer](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/) if you also need a listener and message handlers. See the **Frameworks** tab on NuGet for the assets in your package version.
 
 [Source and examples](https://github.com/KC3PIB/WsjtxUtils) · [Report an issue](https://github.com/KC3PIB/WsjtxUtils/issues)
+
+[UDP integration and troubleshooting guide](https://github.com/KC3PIB/WsjtxUtils/blob/main/docs/udp-integration.md)

@@ -63,3 +63,5 @@ The example uses modern C# syntax. In a .NET Framework 4.8 application, the same
 - Use the sender endpoint and the client ID from an incoming message when addressing a reply. Schema negotiation and command selection are application responsibilities.
 
 [Console and GPS examples](https://github.com/KC3PIB/WsjtxUtils#run-the-examples) · [Report an issue](https://github.com/KC3PIB/WsjtxUtils/issues)
+
+[UDP integration and troubleshooting guide](https://github.com/KC3PIB/WsjtxUtils/blob/main/docs/udp-integration.md)

@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/nuget-*.yml'
       - 'eng/nuget/**'
+      - 'examples/replay_wsjtx.py'
       - 'src/**/*.csproj'
       - 'src/**/README.md'
       - 'src/WsjtxUtils.WsjtxUdpServer.Example.*/**'

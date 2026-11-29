@@ -25,7 +25,7 @@ def heartbeat():
             + struct.pack("!I", 3) + field(b"1.0") + field(b""))
 
 
-def check_listener(command, expected, log_path):
+def check_listener(command, expected_outputs, log_path, replay=None):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -35,8 +35,12 @@ def check_listener(command, expected, log_path):
         try:
             deadline = time.monotonic() + 15
             while process.poll() is None and time.monotonic() < deadline:
-                client.sendto(heartbeat(), ("127.0.0.1", port))
-                if expected in log_path.read_text(encoding="utf-8", errors="replace"):
+                if replay is None:
+                    client.sendto(heartbeat(), ("127.0.0.1", port))
+                else:
+                    subprocess.run([*replay, "--port", str(port)], stdout=subprocess.DEVNULL, check=True, timeout=5)
+                output = log_path.read_text(encoding="utf-8", errors="replace")
+                if all(expected in output for expected in expected_outputs):
                     return
                 time.sleep(0.1)
         finally:
@@ -44,7 +48,7 @@ def check_listener(command, expected, log_path):
                 process.kill()
             process.wait(timeout=5)
 
-    raise RuntimeError(f"The listener did not print the expected heartbeat.\n{log_path.read_text(encoding='utf-8', errors='replace')}")
+    raise RuntimeError(f"The listener did not print the expected output.\n{log_path.read_text(encoding='utf-8', errors='replace')}")
 
 
 def test_quickstarts(feed, version, workspace, config, env, windows):
@@ -82,7 +86,7 @@ def test_quickstarts(feed, version, workspace, config, env, windows):
                 commands.append([str(binaries / "net48" / "Quickstart.exe")])
             for command in commands:
                 if package.endswith("UdpServer"):
-                    check_listener(command, expected, directory / "listener.log")
+                    check_listener(command, (expected,), directory / "listener.log")
                 else:
                     output = subprocess.check_output(command, text=True, timeout=15).strip()
                     if output != expected:

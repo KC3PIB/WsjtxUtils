@@ -9,6 +9,8 @@ WsjtxUtils is a pair of .NET libraries for building applications that communicat
 
 The library projects build assets for .NET Framework 4.8 and .NET 6, 8, 9, 10, and 11. Check the Frameworks tab on NuGet for the assets shipped with the version you install.
 
+[UDP integration and troubleshooting](docs/udp-integration.md) covers live clients and a local replay with no radio hardware.
+
 ## Run the examples
 
 Run these commands from the repository root with the SDK selected by `global.json`.

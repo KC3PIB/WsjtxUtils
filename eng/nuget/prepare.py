@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -113,8 +114,10 @@ def smoke_test(feed, version, windows):
         test_quickstarts(feed, version, workspace, config, env, windows)
         example = "WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole"
         binary = ROOT / "src" / example / "bin/Release/net11.0" / f"{example}.dll"
-        check_listener(["dotnet", str(binary), "127.0.0.1"], '"Id": "readme-test"',
-                       workspace / "json-console.log")
+        check_listener(["dotnet", str(binary), "127.0.0.1"],
+                       ('"Version": "2.4.0"', '"Mode": "FT8"', '"Message": "W3US EA9ACR -15"'),
+                       workspace / "json-console.log",
+                       replay=[sys.executable, str(ROOT / "examples/replay_wsjtx.py")])
 
 
 def main():
