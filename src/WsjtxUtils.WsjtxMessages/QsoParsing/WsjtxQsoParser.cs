@@ -24,11 +24,11 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
                 case "FT8":
                 case "MSK144":
                 case "Q65":
-                    return new WsjtxQsoParser77BitModes(decode).Parse();
+                    return WsjtxQsoParser77BitModes.Parse(decode);
+                // JT4, JT9, and JT65 use 72-bit payloads and have no parser yet.
                 case "JT4":
                 case "JT9":
                 case "JT65":
-                    //TODO: 72-bit message payloads: JT4, JT9, and JT65
                 default:
                     throw new NotImplementedException($"A QSO parser for {mode} is not implemented");
             }
