@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -29,7 +30,15 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// The socket used for communications
         /// </summary>
-        private readonly Socket _socket;
+        private Socket _socket;
+        private readonly object _lifecycleLock = new();
+        private Task? _stopTask;
+        private volatile bool _isRunning;
+        private volatile bool _isDisposed;
+#if NETFRAMEWORK
+        private readonly IPAddress _bindAddress;
+        private bool _socketClosedForStop;
+#endif
 
         /// <summary>
         /// The target handler for WSJT-X messages
@@ -54,7 +63,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Get whether this object has been disposed.
         /// </summary>
-        public bool IsDisposed { get; private set; }
+        public bool IsDisposed => _isDisposed;
 
         /// <summary>
         /// Is the specified address multicast
@@ -64,7 +73,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Is the server currently running
         /// </summary>
-        public bool IsRunning { get; private set; }
+        public bool IsRunning => _isRunning;
 
         /// <summary>
         /// The endpoint the server is bound to
@@ -99,40 +108,10 @@ namespace WsjtxUtils.WsjtxUdpServer
             var bindAddress = IsMulticast ? (isIPv4 ? IPAddress.Any : IPAddress.IPv6Any) : address;
             LocalEndpoint = new IPEndPoint(bindAddress, port);
 
-            // Group membership uses the group's native address family.
-            var useNativeAddressFamily = IsMulticast;
-#if NET6_0
-            // The .NET 6 socket runtime on macOS rejects ReceiveFromAsync on dual-mode sockets.
-            useNativeAddressFamily |= OperatingSystem.IsMacOS();
+            _socket = CreateBoundSocket(address);
+#if NETFRAMEWORK
+            _bindAddress = address;
 #endif
-            _socket = useNativeAddressFamily
-                ? new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp)
-                : new Socket(SocketType.Dgram, ProtocolType.Udp);
-            try
-            {
-                _socket.ExclusiveAddressUse = false;
-                _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                _socket.Bind(LocalEndpoint);
-
-                if (IsMulticast && isIPv4)
-                    _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(address));
-                else if (IsMulticast)
-                    _socket.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.AddMembership,
-                        new IPv6MulticastOption(address, address.ScopeId));
-            }
-            catch
-            {
-                _socket.Dispose();
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Destructor
-        /// </summary>
-        ~WsjtxUdpServer()
-        {
-            Dispose(false);
         }
 
         /// <summary>
@@ -144,37 +123,105 @@ namespace WsjtxUtils.WsjtxUdpServer
             _logger.LogInformation("Starting WSJT-X UDP server on {Endpoint} (multicast={IsMulticast})", LocalEndpoint,
                 IsMulticast);
 
-            if (IsRunning)
-                throw new InvalidOperationException("The server is already running.");
+            lock (_lifecycleLock)
+            {
+                if (IsDisposed)
+                    throw new ObjectDisposedException(nameof(WsjtxUdpServer));
+                if (IsRunning)
+                    throw new InvalidOperationException("The server is already running or stopping.");
 
-            IsRunning = true;
-            _cancellationTokenSource = cancellationTokenSource ?? new CancellationTokenSource();
-            _handleDatagramsTask = HandleDatagramLoopAsync(_cancellationTokenSource.Token);
+                var suppliedToken = cancellationTokenSource?.Token;
+#if NETFRAMEWORK
+                if (_socketClosedForStop)
+                {
+                    _socket = CreateBoundSocket(_bindAddress);
+                    _socketClosedForStop = false;
+                }
+#endif
+                if (!ReferenceEquals(_cancellationTokenSource, cancellationTokenSource))
+                    _cancellationTokenSource?.Dispose();
+
+                _cancellationTokenSource = cancellationTokenSource ?? new CancellationTokenSource();
+                _stopTask = null;
+                _isRunning = true;
+                var socket = _socket;
+                var token = suppliedToken ?? _cancellationTokenSource.Token;
+                _handleDatagramsTask = Task.Run(() => HandleDatagramLoopAsync(socket, token));
+            }
         }
 
         /// <summary>
-        /// Requests receive-loop cancellation and waits up to one second.
-        /// Outstanding message handlers can continue running after this method returns.
+        /// Requests shutdown and waits for up to one second. Use <see cref="StopAsync"/> to await completion.
         /// </summary>
         public void Stop()
         {
-            _logger.LogInformation("Stopping WSJT-X UDP server");
+            Task shutdown;
+            lock (_lifecycleLock)
+            {
+                if (!IsRunning)
+                    throw new InvalidOperationException("The server is not running.");
 
-            if (!IsRunning)
-                throw new InvalidOperationException("The server is not running.");
+                shutdown = StopAsync();
+            }
 
+            shutdown.Wait(TimeSpan.FromSeconds(1));
+        }
+
+        /// <summary>
+        /// Stops receiving datagrams and waits for all dispatched message handlers to finish.
+        /// Concurrent callers share the same shutdown. Restart after shutdown completes.
+        /// </summary>
+        /// <remarks>
+        /// Handlers receive cancellation and should return promptly. Await shutdown outside a message handler
+        /// so shutdown can wait for that handler. On .NET Framework 4.8 the socket closes during shutdown
+        /// to interrupt an idle receive, and <see cref="Start"/> binds a new socket.
+        /// </remarks>
+        /// <returns>A task that completes after the receive loop and dispatched handlers finish.</returns>
+        public Task StopAsync()
+        {
+            lock (_lifecycleLock)
+            {
+                if (_stopTask is not null)
+                    return _stopTask;
+                if (!IsRunning)
+                    return Task.CompletedTask;
+
+                // Run cancellation outside the lifecycle lock. Token callbacks can call back into the server.
+                var source = _cancellationTokenSource!;
+                var receiveTask = _handleDatagramsTask!;
+                return _stopTask = Task.Run(() => StopCoreAsync(source, receiveTask));
+            }
+        }
+
+        private async Task StopCoreAsync(CancellationTokenSource source, Task receiveTask)
+        {
             try
             {
-                _cancellationTokenSource?.Cancel();
-                _handleDatagramsTask?.Wait(1000);
-            }
-            catch (AggregateException aggregateException)
-            {
-                aggregateException.Handle(ex => ex is TaskCanceledException);
+                source.Cancel();
             }
             finally
             {
-                IsRunning = false;
+#if NETFRAMEWORK
+                lock (_lifecycleLock)
+                {
+                    _socketClosedForStop = true;
+                    _socket.Dispose();
+                }
+#endif
+                try
+                {
+                    await receiveTask.ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_lifecycleLock)
+                    {
+                        _isRunning = false;
+                        _handleDatagramsTask = null;
+                        if (IsDisposed)
+                            source.Dispose();
+                    }
+                }
             }
         }
 
@@ -209,7 +256,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <typeparam name="T"></typeparam>
         /// <param name="remoteEndpoint"></param>
         /// <param name="message"></param>
-        /// <param name="cancellationToken">A cancellation token currently unused by the socket send.</param>
+        /// <param name="cancellationToken">A token that cancels the send. On .NET Framework 4.8 it is checked before submitting the send.</param>
         /// <returns>The number of bytes sent.</returns>
         public async ValueTask<int> SendMessageToAsync<T>(EndPoint remoteEndpoint, T message,
             CancellationToken cancellationToken = default) where T : WsjtxMessage, IWsjtxDirectionIn
@@ -218,12 +265,20 @@ namespace WsjtxUtils.WsjtxUdpServer
                 throw new ArgumentException($"The client id can not be null or empty when sending {typeof(T).Name}.",
                     nameof(message));
 
+            cancellationToken.ThrowIfCancellationRequested();
+
             var datagramBuffer = ArrayPool<byte>.Shared.Rent(_datagramBufferSize);
             try
             {
                 var bytesWritten = message.WriteMessageTo(datagramBuffer);
+#if NETFRAMEWORK
+                cancellationToken.ThrowIfCancellationRequested();
                 return await _socket.SendToAsync(new ArraySegment<byte>(datagramBuffer, 0, bytesWritten),
-                    SocketFlags.None, remoteEndpoint);
+                    SocketFlags.None, remoteEndpoint).ConfigureAwait(false);
+#else
+                return await _socket.SendToAsync(datagramBuffer.AsMemory(0, bytesWritten),
+                    SocketFlags.None, remoteEndpoint, cancellationToken).ConfigureAwait(false);
+#endif
             }
             finally
             {
@@ -232,61 +287,83 @@ namespace WsjtxUtils.WsjtxUdpServer
         }
 
         /// <summary>
-        /// Dispose
+        /// Releases the socket and requests cancellation. Await <see cref="StopAsync"/> before disposing
+        /// when dispatched handlers must finish before the socket closes.
         /// </summary>
         public void Dispose()
         {
-            if (IsRunning) Stop();
-            Dispose(true);
-            GC.SuppressFinalize(this);
+            lock (_lifecycleLock)
+            {
+                if (IsDisposed)
+                    return;
+
+                _isDisposed = true;
+                if (IsRunning)
+                    _ = StopAsync();
+                else
+                    _cancellationTokenSource?.Dispose();
+
+                _socket.Dispose();
+            }
         }
 
         #region Private Methods
 
-        /// <summary>
-        /// Dispose
-        /// </summary>
-        /// <param name="disposing"></param>
-        private void Dispose(bool disposing)
+        private Socket CreateBoundSocket(IPAddress address)
         {
-            if (IsDisposed)
-                return;
-
-            // cleanup datagram loop
-            _cancellationTokenSource?.Cancel();
-            _handleDatagramsTask?.Wait(2500); // Wait briefly for the receive loop to exit.
-
-            if (disposing)
+            var isIPv4 = address.AddressFamily == AddressFamily.InterNetwork;
+            // Group membership uses the group's native address family.
+            var useNativeAddressFamily = IsMulticast;
+#if NET6_0
+            // The .NET 6 socket runtime on macOS rejects ReceiveFromAsync on dual-mode sockets.
+            useNativeAddressFamily |= OperatingSystem.IsMacOS();
+#endif
+            var socket = useNativeAddressFamily
+                ? new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp)
+                : new Socket(SocketType.Dgram, ProtocolType.Udp);
+            try
             {
-                // managed items
-                _cancellationTokenSource?.Dispose();
-                _socket.Dispose();
-            }
+                socket.ExclusiveAddressUse = false;
+                socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                socket.Bind(LocalEndpoint);
 
-            IsDisposed = true;
+                if (IsMulticast && isIPv4)
+                    socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(address));
+                else if (IsMulticast)
+                    socket.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.AddMembership,
+                        new IPv6MulticastOption(address, address.ScopeId));
+                return socket;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
         }
 
         /// <summary>
         /// Process incoming datagrams
         /// </summary>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        private async Task HandleDatagramLoopAsync(CancellationToken cancellationToken)
+        private async Task HandleDatagramLoopAsync(Socket socket, CancellationToken cancellationToken)
         {
             var datagramBuffer = new byte[_datagramBufferSize];
+            List<Task>? pendingHandlers = null;
 
-            while (!cancellationToken.IsCancellationRequested)
+            while (!IsDisposed && !cancellationToken.IsCancellationRequested)
             {
                 // wait for and read the next datagram into the buffer
                 try
                 {
 #if NETFRAMEWORK
-                    var result = await _socket.ReceiveFromAsync(new ArraySegment<byte>(datagramBuffer),
-                        SocketFlags.None, LocalEndpoint);
+                    var result = await socket.ReceiveFromAsync(new ArraySegment<byte>(datagramBuffer),
+                        SocketFlags.None, LocalEndpoint).ConfigureAwait(false);
 #else
-                    var result =
-     await _socket.ReceiveFromAsync(datagramBuffer, SocketFlags.None, LocalEndpoint, cancellationToken);
+                    var result = await socket.ReceiveFromAsync(datagramBuffer, SocketFlags.None, LocalEndpoint,
+                        cancellationToken).ConfigureAwait(false);
 #endif
+
+                    if (IsDisposed || cancellationToken.IsCancellationRequested)
+                        break;
 
                     // check that we actually read some data
                     if (result.ReceivedBytes <= 0)
@@ -332,18 +409,29 @@ namespace WsjtxUtils.WsjtxUdpServer
 
                     if (messageHandlingTask != null && messageHandlingTask.Status != TaskStatus.RanToCompletion)
                     {
-                        var messageType = message.MessageType;
-                        _ = messageHandlingTask.ContinueWith(
-                            task => _logger?.LogError(task.Exception, "Handler for {MessageType} threw an exception",
-                                messageType),
-                            CancellationToken.None,
-                            TaskContinuationOptions.OnlyOnFaulted,
-                            TaskScheduler.Default);
+                        var observedHandler = ObserveHandlerAsync(messageHandlingTask, message.MessageType);
+                        if (!observedHandler.IsCompleted)
+                        {
+                            pendingHandlers ??= new List<Task>();
+                            pendingHandlers.RemoveAll(static task => task.IsCompleted);
+                            pendingHandlers.Add(observedHandler);
+                        }
+                        else
+                        {
+                            await observedHandler.ConfigureAwait(false);
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    // normal shutdown
+                    break;
+                }
+                catch (ObjectDisposedException) when (IsDisposed || cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (SocketException) when (IsDisposed || cancellationToken.IsCancellationRequested)
+                {
                     break;
                 }
                 catch (SocketException socketException)
@@ -354,6 +442,25 @@ namespace WsjtxUtils.WsjtxUdpServer
                 {
                     _logger?.LogError(exception, "Unexpected error in receive loop");
                 }
+            }
+
+            if (pendingHandlers is not null)
+                await Task.WhenAll(pendingHandlers).ConfigureAwait(false);
+        }
+
+        private async Task ObserveHandlerAsync(Task handler, MessageType messageType)
+        {
+            try
+            {
+                await handler.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (handler.IsCanceled)
+            {
+                // A canceled handler has finished and does not need to be reported as a fault.
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Handler for {MessageType} threw an exception", messageType);
             }
         }
 
