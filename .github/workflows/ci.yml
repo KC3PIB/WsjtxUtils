@@ -80,10 +80,29 @@ jobs:
         shell: pwsh
         run: |
           $version = "0.0.0-ci.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
-          $feed = Join-Path $env:RUNNER_TEMP 'wsjtx-nuget'
           $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'wsjtx-consumer-cache'
           $project = 'tests/PackageSmoke/PackageSmoke.csproj'
-          dotnet restore $project "-p:SmokePackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json -warnaserror
+          $configPath = Join-Path $env:RUNNER_TEMP 'wsjtx-smoke.NuGet.Config'
+          $config = @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="ci" value="wsjtx-nuget" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="ci">
+                <package pattern="WsjtxUtils.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          '@
+          Set-Content -LiteralPath $configPath -Value $config -Encoding utf8
+          dotnet restore $project "-p:SmokePackageVersion=$version" --configfile "$configPath" -warnaserror
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build $project -c Release --no-restore "-p:SmokePackageVersion=$version" -warnaserror
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
