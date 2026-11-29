@@ -11,6 +11,8 @@ The library projects build assets for .NET Framework 4.8 and .NET 6, 8, 9, 10, a
 
 [UDP integration and troubleshooting](docs/udp-integration.md) covers live clients and a local replay with no radio hardware.
 
+Upgrading from 1.x? See the [2.0 migration guide](docs/migration-2.0.md).
+
 ## Run the examples
 
 Run these commands from the repository root with the SDK selected by `global.json`.
