@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
-    <TargetFrameworks>net6.0;net8.0;net9.0;net48</TargetFrameworks>
+    <TargetFrameworks>net6.0;net8.0;net9.0;net10.0;net11.0;net48</TargetFrameworks>
     <!-- disable null-analysis warnings CS8600 & CS8602 in tests -->
     <NoWarn>$(NoWarn);CS8600;CS8602</NoWarn>
   </PropertyGroup>
