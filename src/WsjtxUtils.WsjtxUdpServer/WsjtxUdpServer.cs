@@ -17,7 +17,7 @@ namespace WsjtxUtils.WsjtxUdpServer
     public class WsjtxUdpServer : IDisposable
     {
         /// <summary>
-        /// The value used for the Default Maximum Transmission Unit (MTU)
+        /// The default datagram buffer size in bytes.
         /// </summary>
         public const int DefaultMtu = 1500;
 
@@ -71,6 +71,12 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// </summary>
         public IPEndPoint LocalEndpoint { get; private set; }
 
+        /// <summary>
+        /// Identifies known JTDX peers by source endpoint for status decoding.
+        /// Configure before starting the server. When unset, the server uses the WSJT-X status layout.
+        /// </summary>
+        public Func<EndPoint, bool>? IsJtdxPeer { get; set; }
+
         /// <summary>Creates a new WSJT-X UDP server.</summary>
         /// <param name="wsjtxUdpMessageHandler">The handler invoked for each decoded message.</param>
         /// <param name="address">The local address to bind (use a multicast address to auto-subscribe).</param>
@@ -121,9 +127,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         }
 
         /// <summary>
-        /// Start the UDP sever and process datagrams
+        /// Starts receiving and dispatching UDP datagrams.
         /// </summary>
-        /// <param name="cancellationTokenSource"></param>
+        /// <param name="cancellationTokenSource">An optional cancellation source. The server disposes the source it holds when disposed.</param>
         public void Start(CancellationTokenSource? cancellationTokenSource = null)
         {
             _logger.LogInformation("Starting WSJT-X UDP server on {Endpoint} (multicast={IsMulticast})", LocalEndpoint,
@@ -138,7 +144,8 @@ namespace WsjtxUtils.WsjtxUdpServer
         }
 
         /// <summary>
-        /// Stop the UDP server and datagram processing
+        /// Requests receive-loop cancellation and waits up to one second.
+        /// Outstanding message handlers can continue running after this method returns.
         /// </summary>
         public void Stop()
         {
@@ -193,8 +200,8 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <typeparam name="T"></typeparam>
         /// <param name="remoteEndpoint"></param>
         /// <param name="message"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns>The number of bytes sent</returns>
+        /// <param name="cancellationToken">A cancellation token currently unused by the socket send.</param>
+        /// <returns>The number of bytes sent.</returns>
         public async ValueTask<int> SendMessageToAsync<T>(EndPoint remoteEndpoint, T message,
             CancellationToken cancellationToken = default) where T : WsjtxMessage, IWsjtxDirectionIn
         {
@@ -238,7 +245,7 @@ namespace WsjtxUtils.WsjtxUdpServer
 
             // cleanup datagram loop
             _cancellationTokenSource?.Cancel();
-            _handleDatagramsTask?.Wait(2500); // Give time to handle the packet
+            _handleDatagramsTask?.Wait(2500); // Wait briefly for the receive loop to exit.
 
             if (disposing)
             {
@@ -282,7 +289,7 @@ namespace WsjtxUtils.WsjtxUdpServer
 
                     // extract the framed packet based on the number of bytes that were read
                     var frame = datagramBuffer.AsMemory(0, result.ReceivedBytes);
-                    var message = frame.DeserializeWsjtxMessage();
+                    var message = frame.DeserializeWsjtxMessage(IsJtdxPeer?.Invoke(result.RemoteEndPoint) == true);
                     if (message is null)
                     {
                         _logger?.LogWarning("Received invalid or null WSJT-X frame from {RemoteEndpoint}, skipping.",
@@ -314,7 +321,7 @@ namespace WsjtxUtils.WsjtxUdpServer
                         _ => null // no handler for unsupported messages
                     };
 
-                    // add logging to faulted tasks
+                    // Continue receiving while handlers run and log any handler fault.
                     _ = messageHandlingTask?.ContinueWith(
                         t => _logger?.LogError(t.Exception, "Handler for {MessageType} threw an exception",
                             message.MessageType),

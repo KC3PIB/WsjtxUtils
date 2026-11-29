@@ -1,7 +1,7 @@
 ﻿namespace WsjtxUtils.WsjtxMessages.Messages
 {
     /// <summary>
-    /// WSJT-X Status message
+    /// Operating status reported by a WSJT-X or JTDX client.
     /// </summary>
     /// <remarks>
     /// WSJT-X sends this status message when various internal state
@@ -68,12 +68,14 @@
         public bool Decoding { get; set; }
 
         /// <summary>
-        /// RX frequency offset from nominal in Hertz
+        /// Receive offset in hertz as an unsigned wire value.
+        /// For JTDX, use <see cref="JtdxRxOffsetFrequencyHz"/> for the signed interpretation.
         /// </summary>
         public uint RXOffsetFrequencyHz { get; set; }
 
         /// <summary>
-        /// TX frequency offset from nominal in Hertz
+        /// Transmit offset in hertz as an unsigned wire value.
+        /// For JTDX, use <see cref="JtdxTxOffsetFrequencyHz"/> for the signed interpretation.
         /// </summary>
         public uint TXOffsetFrequencyHz { get; set; }
 
@@ -147,12 +149,29 @@
         /// </summary>
         public string TXMessage { get; set; }
 
+        /// <summary>
+        /// Signed receive offset in hertz, or <see langword="null"/> when decoded as WSJT-X.
+        /// </summary>
+        public int? JtdxRxOffsetFrequencyHz { get; private set; }
+
+        /// <summary>
+        /// Signed transmit offset in hertz, or <see langword="null"/> when decoded as WSJT-X.
+        /// </summary>
+        public int? JtdxTxOffsetFrequencyHz { get; private set; }
+
+        /// <summary>
+        /// JTDX transmit-first flag, or <see langword="null"/> when unavailable.
+        /// </summary>
+        public bool? JtdxTxFirst { get; private set; }
+
         #region IWsjtxDirectionOut
         /// <summary>
-        ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
+        /// Reads the status using the WSJT-X payload layout.
         /// </summary>
-        /// <param name="reader"></param>
-        public override void ReadMessage(WsjtxMessageReader reader)
+        /// <param name="reader">The reader positioned at the start of the datagram.</param>
+        public override void ReadMessage(WsjtxMessageReader reader) => ReadMessage(reader, false);
+
+        internal void ReadMessage(WsjtxMessageReader reader, bool isJtdx)
         {
             base.ReadMessage(reader);
 
@@ -172,16 +191,35 @@
             TXWatchdog = reader.ReadBool();
             SubMode = reader.ReadString();
             FastMode = reader.ReadBool();
-            SpecialOperationMode = reader.ReadSpecialOperationMode();
+            // A short WSJT-X status and a JTDX status can have identical wire layouts.
+            // Use the caller's peer information to interpret the final byte.
+            JtdxRxOffsetFrequencyHz = isJtdx ? unchecked((int)RXOffsetFrequencyHz) : null;
+            JtdxTxOffsetFrequencyHz = isJtdx ? unchecked((int)TXOffsetFrequencyHz) : null;
+            JtdxTxFirst = null;
+            SpecialOperationMode = SpecialOperationMode.NONE;
+            FrequencyTolerance = uint.MaxValue;
+            TRPeriod = uint.MaxValue;
+            ConfigurationName = string.Empty;
+            TXMessage = string.Empty;
 
-            // check if there is any remaining data. this is a workaround for #113, JTDX status packets
-            if(!reader.IsDataAvailable())
+            if (isJtdx)
+            {
+                if (reader.IsDataAvailable())
+                    JtdxTxFirst = reader.ReadBool();
+
                 return;
+            }
 
-            FrequencyTolerance = reader.ReadUInt32();
-            TRPeriod = reader.ReadUInt32();
-            ConfigurationName = reader.ReadString();
-            TXMessage = reader.ReadString();
+            if (reader.IsDataAvailable())
+                SpecialOperationMode = reader.ReadSpecialOperationMode();
+            if (reader.IsDataAvailable())
+                FrequencyTolerance = reader.ReadUInt32();
+            if (reader.IsDataAvailable())
+                TRPeriod = reader.ReadUInt32();
+            if (reader.IsDataAvailable())
+                ConfigurationName = reader.ReadString();
+            if (reader.IsDataAvailable())
+                TXMessage = reader.ReadString();
         }
         #endregion
     }

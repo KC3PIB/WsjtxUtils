@@ -8,15 +8,24 @@ namespace WsjtxUtils.WsjtxMessages.Messages;
 ///     sort order. The hound queue can be displayed by that sort order.
 /// </summary>
 /// <remarks>
-///     Invalid or  unrecognized values  will be silently ignored. A sort-order of ffffffff will remove the sort-order
-///     value from the internal table. Callsigns without a sort order will be valued at zero for sorting purposes in the
-///     hound display.
+/// Some WSJT-X versions clamp sort orders above 50,000, including the protocol
+/// removal sentinel <see cref="uint.MaxValue"/>.
 /// </remarks>
 public class AnnotationInfo : WsjtxMessage, IWsjtxDirectionIn
 {
     /// <summary>
-    ///     Constructs a default WSJT-X AnnotationInfo message
+    /// Creates a default callsign annotation.
     /// </summary>
+    public AnnotationInfo() : this(string.Empty, MessageType.AnnotationInfo)
+    {
+    }
+
+    /// <summary>
+    /// Creates an annotation with the specified message header.
+    /// </summary>
+    /// <param name="id">The target client identifier.</param>
+    /// <param name="messageType">The type written to the header, normally <see cref="MessageType.AnnotationInfo"/>.</param>
+    /// <param name="schemaVersion">The wire schema used to encode the message.</param>
     public AnnotationInfo(string id, MessageType messageType, SchemaVersion schemaVersion = SchemaVersion.Version2) :
         base(id, messageType, schemaVersion)
     {
@@ -41,7 +50,7 @@ public class AnnotationInfo : WsjtxMessage, IWsjtxDirectionIn
     /// <summary>
     ///     Using the <see cref="WsjtxMessageWriter" />, serialize the message to raw bytes
     /// </summary>
-    /// <param name="writer"></param>
+    /// <param name="writer">The writer for the destination datagram.</param>
     public override void WriteMessage(WsjtxMessageWriter writer)
     {
         base.WriteMessage(writer);
@@ -54,7 +63,7 @@ public class AnnotationInfo : WsjtxMessage, IWsjtxDirectionIn
     /// <summary>
     ///     Using the <see cref="WsjtxMessageReader" />, deserialize the values to the current message
     /// </summary>
-    /// <param name="reader"></param>
+    /// <param name="reader">The reader positioned at the start of the datagram.</param>
     public override void ReadMessage(WsjtxMessageReader reader)
     {
         base.ReadMessage(reader);
