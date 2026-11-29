@@ -10,13 +10,13 @@ From the repository root, start the JSON console example with the SDK specified 
 dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0
 ```
 
-In a second terminal, use Python 3 to send three fixtures from one UDP socket. On Windows, use `py -3` if `python3` is unavailable.
+In a second terminal, run the C# replay example. It sends three fixtures from one UDP socket.
 
 ```sh
-python3 examples/replay_wsjtx.py
+dotnet run --project examples/WsjtxUdpReplay
 ```
 
-Expect three JSON objects with the client ID `WSJT-X`. The heartbeat reports version `2.4.0`, the status includes mode `FT8`, and the decode contains `W3US EA9ACR -15`. Press Ctrl+C in the listener terminal to stop it. If port 2237 is in use, pass `-- 127.0.0.1 2238` to `dotnet run` and `--port 2238` to the replay script.
+Expect three JSON objects with the client ID `WSJT-X`. The heartbeat reports version `2.4.0`, the status includes mode `FT8`, and the decode contains `W3US EA9ACR -15`. Press Ctrl+C in the listener terminal to stop it. If port 2237 is in use, pass `-- 127.0.0.1 2238` to `dotnet run` and `-- --port 2238` to the replay command.
 
 ## Connect a live client
 

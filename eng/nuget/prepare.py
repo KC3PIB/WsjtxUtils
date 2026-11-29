@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -112,12 +111,14 @@ def smoke_test(feed, version, windows):
             run(str(ROOT / "tests/PackageSmoke/bin/Release/net48/PackageSmoke.exe"))
         run("dotnet", "tests/PackageSmoke/bin/Release/net11.0/PackageSmoke.dll")
         test_quickstarts(feed, version, workspace, config, env, windows)
+        replay_project = "examples/WsjtxUdpReplay/WsjtxUdpReplay.csproj"
+        run("dotnet", "build", replay_project, "-c", "Release", "-warnaserror")
         example = "WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole"
         binary = ROOT / "src" / example / "bin/Release/net11.0" / f"{example}.dll"
         check_listener(["dotnet", str(binary), "127.0.0.1"],
                        ('"Version": "2.4.0"', '"Mode": "FT8"', '"Message": "W3US EA9ACR -15"'),
                        workspace / "json-console.log",
-                       replay=[sys.executable, str(ROOT / "examples/replay_wsjtx.py")])
+                       replay=["dotnet", "run", "--project", str(ROOT / replay_project), "-c", "Release", "--no-build", "--"])
 
 
 def main():
