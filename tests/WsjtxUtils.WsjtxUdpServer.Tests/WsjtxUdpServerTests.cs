@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -15,6 +16,61 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
     [ExcludeFromCodeCoverage]
     public class WsjtxUdpServerTests
     {
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ReceiveLoop_WhenHandlerFaults_LogsFaultAndDispatchesNextMessage(bool faultInline)
+        {
+            var failure = new InvalidOperationException("Handler failed.");
+            var pendingHandler = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var nextMessage = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var logger = new ErrorLogger();
+            var handler = new Mock<IWsjtxUdpMessageHandler>();
+            handler.SetupSequence(target => target.HandleHeartbeatMessageAsync(
+                    It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
+                .Returns(faultInline ? Task.FromException(failure) : pendingHandler.Task)
+                .Returns(() =>
+                {
+                    nextMessage.TrySetResult(true);
+                    return Task.CompletedTask;
+                });
+
+            int port;
+            using (var portProbe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+                port = ((IPEndPoint)portProbe.Client.LocalEndPoint!).Port;
+
+            using var server = new WsjtxUdpServer(handler.Object, IPAddress.Loopback, port, logger: logger);
+            using var sender = new UdpClient();
+            var datagram = HeartbeatMessage.ToArray();
+            server.Start();
+
+            sender.Send(datagram, datagram.Length, server.LocalEndpoint);
+            sender.Send(datagram, datagram.Length, server.LocalEndpoint);
+            Assert.AreSame(nextMessage.Task, await Task.WhenAny(nextMessage.Task, Task.Delay(3000)));
+
+            if (!faultInline)
+                pendingHandler.SetException(failure);
+
+            Assert.AreSame(logger.Error.Task, await Task.WhenAny(logger.Error.Task, Task.Delay(3000)));
+            Assert.AreSame(failure, (await logger.Error.Task).GetBaseException());
+        }
+
+        private sealed class ErrorLogger : ILogger<WsjtxUdpServer>
+        {
+            public TaskCompletionSource<Exception> Error { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Error;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel == LogLevel.Error && exception is not null)
+                    Error.TrySetResult(exception);
+            }
+        }
+
         internal static Memory<byte> HeartbeatMessage = new(new byte[]
         {
             0xad, 0xbc, 0xcb, 0xda, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x57, 0x53,

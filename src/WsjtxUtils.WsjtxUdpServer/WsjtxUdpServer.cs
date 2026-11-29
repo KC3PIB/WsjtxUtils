@@ -321,11 +321,16 @@ namespace WsjtxUtils.WsjtxUdpServer
                         _ => null // no handler for unsupported messages
                     };
 
-                    // Continue receiving while handlers run and log any handler fault.
-                    _ = messageHandlingTask?.ContinueWith(
-                        t => _logger?.LogError(t.Exception, "Handler for {MessageType} threw an exception",
-                            message.MessageType),
-                        TaskContinuationOptions.OnlyOnFaulted);
+                    if (messageHandlingTask != null && messageHandlingTask.Status != TaskStatus.RanToCompletion)
+                    {
+                        var messageType = message.MessageType;
+                        _ = messageHandlingTask.ContinueWith(
+                            task => _logger?.LogError(task.Exception, "Handler for {MessageType} threw an exception",
+                                messageType),
+                            CancellationToken.None,
+                            TaskContinuationOptions.OnlyOnFaulted,
+                            TaskScheduler.Default);
+                    }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {

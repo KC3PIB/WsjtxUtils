@@ -184,7 +184,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <returns></returns>
         public SchemaVersion ReadSchemaVersion()
         {
-            return ReadEnum<SchemaVersion>();
+            return (SchemaVersion)ReadUInt32();
         }
 
         /// <summary>
@@ -193,7 +193,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <returns></returns>
         public MessageType ReadMessageType()
         {
-            return ReadEnum<MessageType>();
+            return (MessageType)ReadUInt32();
         }
 
         /// <summary>
@@ -202,7 +202,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <returns></returns>
         public SpecialOperationMode ReadSpecialOperationMode()
         {
-            return ReadEnum<SpecialOperationMode>();
+            return (SpecialOperationMode)ReadByte();
         }
 
         /// <summary>
@@ -248,7 +248,7 @@ namespace WsjtxUtils.WsjtxMessages
         {
             var result = ReadQDate();
             result = result.AddMilliseconds(ReadUInt32());
-            var timespec = ReadEnum<Timespec>();
+            var timespec = (Timespec)ReadByte();
 
             DateTimeKind kind;
             switch (timespec)

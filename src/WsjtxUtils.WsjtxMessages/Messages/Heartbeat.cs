@@ -80,7 +80,7 @@
         {
             base.WriteMessage(messageWriter);
 
-            messageWriter.WriteEnum(MaximumSchemaNumber);
+            messageWriter.WriteUInt32((uint)MaximumSchemaNumber);
             messageWriter.WriteString(Version);
             messageWriter.WriteString(Revision);
         }

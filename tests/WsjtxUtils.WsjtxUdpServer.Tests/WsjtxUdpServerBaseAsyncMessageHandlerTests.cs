@@ -21,6 +21,27 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
         {
         }
 
+        [TestMethod]
+        public void ConcurrentHeartbeats_ForSameClient_NotifyConnectionOnce()
+        {
+            var handler = new TestWsjtxUdpServerBaseAsyncMessageHandlerImpl();
+            var heartbeat = new Heartbeat("WSJT-X", "2.9.0", "test");
+            var endpoint = new IPEndPoint(IPAddress.Loopback, 2237);
+            var connections = 0;
+            handler.ClientConnectedCallback = _ =>
+            {
+                Interlocked.Increment(ref connections);
+                return Task.CompletedTask;
+            };
+
+            Parallel.For(0, 32, _ =>
+                handler.HandleHeartbeatMessageAsync(null!, heartbeat, endpoint).GetAwaiter().GetResult());
+
+            Assert.AreEqual(1, connections);
+            Assert.AreEqual(1, handler.ConnectedClients.Count);
+            Assert.AreEqual(endpoint, handler.ConnectedClients[heartbeat.Id].Endpoint);
+        }
+
         [TestMethod()]
         public async Task
             WsjtxUdpServerLocalhost_WithMockMessageHandler_ParsesMessagesAndExecutesCorrectMessageHandler()

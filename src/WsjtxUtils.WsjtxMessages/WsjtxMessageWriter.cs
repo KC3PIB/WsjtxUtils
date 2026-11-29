@@ -147,7 +147,7 @@ namespace WsjtxUtils.WsjtxMessages
             */
 
             // Write color spec
-            WriteEnum(color.Spec);
+            WriteByte((byte)color.Spec);
 
             // Write color values
             WriteUInt16(color.Alpha);

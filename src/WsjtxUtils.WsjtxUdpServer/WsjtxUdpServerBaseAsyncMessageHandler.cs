@@ -2,7 +2,7 @@
 
 using System;
 using System.Collections.Concurrent;
-using System.Linq;
+using System.Collections.Generic;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -159,7 +159,7 @@ namespace WsjtxUtils.WsjtxUdpServer
             AddUpdateOrExpireClient(message.Id, endPoint);
             return Task.CompletedTask;
         }
-        
+
         /// <summary>
         /// Handle WSJT-X <see cref="AnnotationInfo"/> messages
         /// </summary>
@@ -184,35 +184,34 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <param name="status"></param>
         private void AddUpdateOrExpireClient(string clientId, EndPoint endpoint, Status? status = null)
         {
-            // add or update a connected client while updating the last communication time
-            bool isNewClient = false;
-            ConnectedClients.AddOrUpdate(clientId,
-                (id) =>
-                {
-                    var client = new WsjtxConnectedClient(id, endpoint, status);
-                    client.Status = status ?? client.Status;
-                    isNewClient = true;
-                    return client;
-                },
-                (id, client) =>
+            var clients = ConnectedClients;
+            while (true)
+            {
+                if (clients.TryGetValue(clientId, out var client))
                 {
                     client.Status = status ?? client.Status;
                     client.LastCommunications = DateTime.UtcNow;
-                    return client;
-                });
+                    break;
+                }
 
-            // execute the client connected callback if this is a new client
-            if (isNewClient)
-                ClientConnectedCallback?.Invoke(ConnectedClients[clientId]);
+                client = new WsjtxConnectedClient(clientId, endpoint, status);
+                if (clients.TryAdd(clientId, client))
+                {
+                    ClientConnectedCallback?.Invoke(client);
+                    break;
+                }
+            }
 
-            // Expire stale entries during traffic processing and notify callers after removal.
-            var expiredClients = ConnectedClients.Values
-                   .Where(target => (DateTime.UtcNow - target.LastCommunications).TotalSeconds > ConnectedClientExpiryInSeconds)
-                   .Select(target => target.ClientId);
-
-            foreach (var id in expiredClients)
-                if (ConnectedClients.TryRemove(id, out WsjtxConnectedClient? target))
-                    ClientExpiredCallback?.Invoke(target);
+            // Enumerate live entries to avoid a snapshot on every packet. Remove only the entry observed.
+            var now = DateTime.UtcNow;
+            foreach (var entry in clients)
+            {
+                if ((now - entry.Value.LastCommunications).TotalSeconds > ConnectedClientExpiryInSeconds &&
+                    ((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(entry))
+                {
+                    ClientExpiredCallback?.Invoke(entry.Value);
+                }
+            }
         }
         #endregion
     }

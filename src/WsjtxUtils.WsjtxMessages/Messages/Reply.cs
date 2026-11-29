@@ -118,7 +118,7 @@
             messageWriter.WriteString(Mode);
             messageWriter.WriteString(Message);
             messageWriter.WriteBool(LowConfidence);
-            messageWriter.WriteEnum(Modifiers);
+            messageWriter.WriteByte((byte)Modifiers);
         }
         #endregion
     }

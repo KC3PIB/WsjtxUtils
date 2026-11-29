@@ -54,7 +54,7 @@
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);
-            messageWriter.WriteEnum(Window);
+            messageWriter.WriteByte((byte)Window);
         }
         #endregion
     }
