@@ -45,20 +45,16 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         }
 
         [TestMethod()]
-        [ExpectedException(typeof(ArgumentException))]
         public void FreeTextMessage_ThrowsException_WhenConstructedWithStringThatExceedsLimits()
         {
-            _ = new FreeText("WSJT-X", "1234567890ABCD");
+            Assert.ThrowsExactly<ArgumentException>(() => new FreeText("WSJT-X", "1234567890ABCD"));
         }
 
         [TestMethod()]
-        [ExpectedException(typeof(ArgumentException))]
         public void FreeTextMessage_ThrowsException_WhenSettingPropWithStringThatExceedsLimits()
         {
-            _ = new FreeText
-            {
-                Text = "1234567890ABCD"
-            };
+            var message = new FreeText();
+            Assert.ThrowsExactly<ArgumentException>(() => message.Text = "1234567890ABCD");
         }
     }
 }

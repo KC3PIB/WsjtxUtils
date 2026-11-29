@@ -69,7 +69,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
             Assert.IsNull(jtdx.ReceiveFrequency);
 
             // The receive buffer contains the full string, but the datagram slice does not.
-            Assert.ThrowsException<InsufficientMemoryException>(() =>
+            Assert.ThrowsExactly<InsufficientMemoryException>(() =>
                 buffer.AsMemory(0, buffer.Length - 1).DeserializeWsjtxMessage());
         }
 

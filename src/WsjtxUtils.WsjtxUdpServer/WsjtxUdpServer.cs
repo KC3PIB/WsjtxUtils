@@ -99,8 +99,13 @@ namespace WsjtxUtils.WsjtxUdpServer
             var bindAddress = IsMulticast ? (isIPv4 ? IPAddress.Any : IPAddress.IPv6Any) : address;
             LocalEndpoint = new IPEndPoint(bindAddress, port);
 
-            // macOS requires an IPv4 socket for IPv4 group membership, even when a dual-stack socket can receive IPv4 unicast.
-            _socket = IsMulticast
+            // Group membership uses the group's native address family.
+            var useNativeAddressFamily = IsMulticast;
+#if NET6_0
+            // The .NET 6 socket runtime on macOS rejects ReceiveFromAsync on dual-mode sockets.
+            useNativeAddressFamily |= OperatingSystem.IsMacOS();
+#endif
+            _socket = useNativeAddressFamily
                 ? new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp)
                 : new Socket(SocketType.Dgram, ProtocolType.Udp);
             try

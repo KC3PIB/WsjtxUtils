@@ -40,7 +40,7 @@
 
   <ItemGroup>
     <!-- Keep the existing logging dependency floor for .NET 9 and newer. -->
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.4"
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.23"
                       Condition="'$(TargetFramework)' == 'net9.0' Or '$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0'" />
 
     <!-- for .NET 8 -->
@@ -52,7 +52,7 @@
                       Condition="'$(TargetFramework)' == 'net6.0'" />
 
     <!-- for .NET Framework 4.8 use the Abstractions package (or your lowest-supported version) -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.4"
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.23"
                       Condition="'$(TargetFramework)' == 'net48'" />
   </ItemGroup>
 
