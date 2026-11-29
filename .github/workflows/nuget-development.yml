@@ -9,8 +9,11 @@ on:
       - '.github/workflows/nuget-*.yml'
       - 'eng/nuget/**'
       - 'src/**/*.csproj'
+      - 'src/**/README.md'
+      - 'src/WsjtxUtils.WsjtxUdpServer.Example.*/**'
       - 'src/**/CompatibilitySuppressions.xml'
       - 'tests/PackageSmoke/**'
+      - 'tests/GpsExampleSmoke/**'
       - 'global.json'
 
 permissions:

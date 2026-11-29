@@ -29,7 +29,7 @@ dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f
 
 ### Update the WSJT-X grid locator from GPS
 
-Connect a serial GPS device that outputs NMEA data. Enable AutoGrid under Station Details in WSJT-X so it can accept location updates. The example defaults to `COM3`, 9600 baud, and UDP endpoint `127.0.0.1:2237`. Pass the serial port, baud rate, address, and port to override those defaults.
+Connect a serial GPS device that outputs active NMEA GLL sentences (latitude and longitude). Find its serial device name (such as `COM3` on Windows or `/dev/cu.usbserial-*` on macOS) and confirm the baud rate configured on the receiver. Enable AutoGrid under Station Details in WSJT-X so it can accept location updates. The example defaults to `COM3`, 9600 baud, and UDP endpoint `127.0.0.1:2237`. Pass the serial port, baud rate, address, and port to override those defaults.
 
 ```sh
 dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS -f net11.0 -- COM29 9600 127.0.0.1 2237

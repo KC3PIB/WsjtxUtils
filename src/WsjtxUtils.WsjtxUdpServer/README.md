@@ -8,7 +8,7 @@ dotnet add package WsjtxUtils.WsjtxUdpServer
 
 ## Listen for heartbeats
 
-In WSJT-X, set the UDP server address to `127.0.0.1` and the port to `2237`. Run this console example and wait for the next heartbeat. Press Ctrl+C to stop the listener.
+In WSJT-X, set the UDP server address to `127.0.0.1` and the port to `2237`. Create a console project, install the package, and replace `Program.cs` with this example. Run it and wait for the next heartbeat. Press Ctrl+C to stop the listener.
 
 ```csharp
 using System;
@@ -19,7 +19,7 @@ using WsjtxUtils.WsjtxMessages.Messages;
 using WsjtxUtils.WsjtxUdpServer;
 
 var shutdown = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-using var server = new WsjtxUdpServer(new HeartbeatHandler(), IPAddress.Loopback, 2237);
+using var server = new WsjtxUdpServer(new HeartbeatHandler(), IPAddress.Loopback, args.Length == 0 ? 2237 : int.Parse(args[0]));
 
 Console.CancelKeyPress += OnCancelKeyPress;
 try
@@ -50,6 +50,8 @@ sealed class HeartbeatHandler : WsjtxUdpServerBaseAsyncMessageHandler
     }
 }
 ```
+
+A heartbeat prints the client ID, version, and sender endpoint, such as `WSJT-X 2.7.0 from 127.0.0.1:54321`. To use a different port, pass it after `dotnet run --` and set the same port in WSJT-X.
 
 The example uses modern C# syntax. In a .NET Framework 4.8 application, the same library APIs are available from a conventional entry point. See the **Frameworks** tab on NuGet for the assets in your package version.
 
