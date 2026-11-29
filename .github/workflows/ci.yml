@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, development]
+  push:
+    branches: [main, development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Test and build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04, macos-15]
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build SDK and test runtimes
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: |
+            6.0.x
+            8.0.x
+            9.0.x
+            10.0.x
+          skip-lts-prepass: true
+
+      - name: Report SDK and runtimes
+        run: dotnet --info
+
+      - name: Restore
+        run: dotnet restore WsjtxUtils.sln -p:NuGetAuditMode=all -warnaserror
+
+      - name: Build Release
+        run: dotnet build WsjtxUtils.sln -c Release --no-restore -warnaserror
+
+      - name: Route the test multicast group over loopback
+        if: runner.os == 'macOS'
+        run: sudo route -n add -host 239.1.1.1 -interface lo0
+
+      - name: Run tests
+        run: >
+          dotnet test WsjtxUtils.sln -c Release --no-build --no-restore
+          -m:1 -p:TestTfmsInParallel=false
+          --logger "trx;LogFilePrefix=tests" --results-directory TestResults
+          --blame-hang-timeout 60s --blame-hang-dump-type none
+
+      - name: Pack both libraries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "0.0.0-ci.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
+          $feed = Join-Path $env:RUNNER_TEMP 'wsjtx-nuget'
+          foreach ($package in @('WsjtxUtils.WsjtxMessages', 'WsjtxUtils.WsjtxUdpServer')) {
+            dotnet pack "src/$package/$package.csproj" -c Release --no-build --no-restore -warnaserror "-p:PackageVersion=$version" -o "$feed"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Test packed NuGet libraries on .NET Framework 4.8 and .NET 11
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "0.0.0-ci.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
+          $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'wsjtx-consumer-cache'
+          $project = 'tests/PackageSmoke/PackageSmoke.csproj'
+          $configPath = Join-Path $env:RUNNER_TEMP 'wsjtx-smoke.NuGet.Config'
+          $config = @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="ci" value="wsjtx-nuget" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="ci">
+                <package pattern="WsjtxUtils.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          '@
+          Set-Content -LiteralPath $configPath -Value $config -Encoding utf8
+          dotnet restore $project "-p:SmokePackageVersion=$version" --configfile "$configPath" -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build $project -c Release --no-restore "-p:SmokePackageVersion=$version" -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & './tests/PackageSmoke/bin/Release/net48/PackageSmoke.exe'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet './tests/PackageSmoke/bin/Release/net11.0/PackageSmoke.dll'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload validated NuGet packages
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-packages
+          path: ${{ runner.temp }}/wsjtx-nuget/*.nupkg
+          if-no-files-found: error
+          retention-days: 14
+
+  required:
+    name: required
+    runs-on: ubuntu-24.04
+    needs: validate
+    if: always()
+    steps:
+      - name: Verify required jobs passed
+        env:
+          VALIDATION_RESULT: ${{ needs.validate.result }}
+        run: test "$VALIDATION_RESULT" = success
