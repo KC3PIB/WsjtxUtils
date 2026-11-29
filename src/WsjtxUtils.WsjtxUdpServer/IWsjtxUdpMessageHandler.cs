@@ -97,16 +97,5 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <returns></returns>
         Task HandleLoggedAdifMessageAsync(WsjtxUdpServer server, LoggedAdif message, EndPoint endPoint,
             CancellationToken cancellationToken = default);
-
-        /// <summary>
-        /// Handle WSJT-X <see cref="AnnotationInfo"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        Task HandleAnnotationInfoMessageAsync(WsjtxUdpServer server, AnnotationInfo message, EndPoint endPoint,
-            CancellationToken cancellationToken = default);
     }
 }
