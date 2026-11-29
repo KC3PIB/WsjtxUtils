@@ -93,8 +93,9 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
         /// <summary>
         /// Check the state of a client and send a location message if needed
         /// </summary>
-        /// <param name="clientId"></param>
-        /// <returns></returns>
+        /// <param name="client">The connected client whose reported grid is checked.</param>
+        /// <param name="cancellationToken">The token passed to the server send API.</param>
+        /// <returns>A task that completes after the send or when no update is needed.</returns>
         private async Task CheckStateAndSendLocationIfRequiredAsync(WsjtxConnectedClient client, CancellationToken cancellationToken = default)
         {
             if (_currentGridsquare != null && (client.Status == null || client.Status.DEGrid != _currentGridsquare))
@@ -105,7 +106,7 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
         }
 
         /// <summary>
-        /// Handle NEMA messages from the GPS
+        /// Processes NMEA messages received from the GPS.
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>

@@ -9,10 +9,11 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
     public static class WsjtxQsoParser
     {
         /// <summary>
-        /// Attempt to parse as much information as possible about the OSO of a WSJT-X decode packet
+        /// Extracts contact information from a decode in a supported 77-bit mode.
         /// </summary>
-        /// <param name="decode"></param>
-        /// <returns></returns>
+        /// <param name="decode">The decoded transmission to parse.</param>
+        /// <returns>The contact details that could be extracted from the decode.</returns>
+        /// <exception cref="NotImplementedException">The decode mode has no parser.</exception>
         public static WsjtxQso ParseDecode(Decode decode)
         {
             var mode = decode.DecodeModeNotationsToString();
@@ -23,11 +24,11 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
                 case "FT8":
                 case "MSK144":
                 case "Q65":
-                    return new WsjtxQsoParser77BitModes(decode).Parse();
+                    return WsjtxQsoParser77BitModes.Parse(decode);
+                // JT4, JT9, and JT65 use 72-bit payloads and have no parser yet.
                 case "JT4":
                 case "JT9":
                 case "JT65":
-                    //TODO: 72-bit message payloads: JT4, JT9, and JT65
                 default:
                     throw new NotImplementedException($"A QSO parser for {mode} is not implemented");
             }

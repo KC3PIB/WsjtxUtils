@@ -30,7 +30,8 @@
         }
 
         /// <summary>
-        /// Specifies which window to clear
+        /// The window to clear when sending this command to WSJT-X.
+        /// Clear notifications received from the client omit this field.
         /// </summary>
         public ClearWindow Window { get; set; }
 
@@ -53,7 +54,7 @@
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);
-            messageWriter.WriteEnum(Window);
+            messageWriter.WriteByte((byte)Window);
         }
         #endregion
     }

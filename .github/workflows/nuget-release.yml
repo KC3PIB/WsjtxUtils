@@ -1,0 +1,15 @@
+name: NuGet release packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    uses: ./.github/workflows/nuget-candidate.yml
+    with:
+      channel: release

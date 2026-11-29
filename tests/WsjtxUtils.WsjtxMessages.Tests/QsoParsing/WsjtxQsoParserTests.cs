@@ -80,7 +80,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.QsoParsing
         }
 
         [TestMethod()]
-        [ExpectedException(typeof(NotImplementedException))]
         public void WsjtxQsoParser_ThrowsNotImplementedException_WithUnknownMode()
         {
             var decode = new Decode()
@@ -90,7 +89,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.QsoParsing
                 Message = "CQ K1ABC FN42",
             };
 
-            var qso = WsjtxQsoParser.ParseDecode(decode);
+            Assert.ThrowsExactly<NotImplementedException>(() => WsjtxQsoParser.ParseDecode(decode));
         }
     }
 }

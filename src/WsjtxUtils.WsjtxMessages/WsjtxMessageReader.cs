@@ -14,7 +14,8 @@ namespace WsjtxUtils.WsjtxMessages
         /// <summary>
         /// Constructs a WSJT-X message reader from the specified memory source
         /// </summary>
-        /// <param name="source"></param>
+        /// <param name="source">The datagram bytes.</param>
+        /// <exception cref="ArgumentException">The header is too short or has an invalid magic number.</exception>
         public WsjtxMessageReader(Memory<byte> source) : base(source)
         {
             if (source.Length < WsjtxConstants.HeaderLengthInBytes)
@@ -81,7 +82,7 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read an Int16 to the buffer
+        /// Reads a signed 16-bit integer in big-endian order.
         /// </summary>
         public short ReadInt16()
         {
@@ -91,7 +92,7 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read an UInt16 to the buffer
+        /// Reads an unsigned 16-bit integer in big-endian order.
         /// </summary>
         public ushort ReadUInt16()
         {
@@ -112,9 +113,8 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read an Int32 from the buffer
+        /// Reads an unsigned 32-bit integer in big-endian order.
         /// </summary>
-        /// <returns></returns>
         public uint ReadUInt32()
         {
             uint result = BinaryPrimitives.ReadUInt32BigEndian(buffer.Span.Slice(Position, 4));
@@ -134,9 +134,8 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read an Int64 from the buffer
+        /// Reads an unsigned 64-bit integer in big-endian order.
         /// </summary>
-        /// <returns></returns>
         public ulong ReadUInt64()
         {
             ulong result = BinaryPrimitives.ReadUInt64BigEndian(buffer.Span.Slice(Position, 8));
@@ -157,18 +156,21 @@ namespace WsjtxUtils.WsjtxMessages
         /// Read a string from the buffer
         /// </summary>
         /// <remarks>For simplicity, this method will return <see cref="String.Empty"/> for null values</remarks>
-        /// <exception cref="InsufficientMemoryException">Exception thrown if the string size exceeds the allocated buffer</exception>
-        /// <returns></returns>
+        /// <exception cref="InsufficientMemoryException">The string extends past the datagram or its backing memory is unavailable as an array.</exception>
+        /// <returns>The decoded UTF-8 string.</returns>
         public string ReadString()
         {
             uint size = ReadUInt32();
             if (size == 0 || size == uint.MaxValue)
                 return string.Empty;
 
-            if (MemoryMarshal.TryGetArray(buffer.Slice(Position), out ArraySegment<byte> segment) &&
+            if (size > buffer.Length - Position)
+                throw new InsufficientMemoryException("The string extends past the end of the datagram.");
+
+            var length = (int)size;
+            if (MemoryMarshal.TryGetArray(buffer.Slice(Position, length), out ArraySegment<byte> segment) &&
                 segment.Array != null)
             {
-                var length = Convert.ToInt32(size);
                 Position += length;
                 return Encoding.UTF8.GetString(segment.Array!, segment.Offset, length);
             }
@@ -182,7 +184,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <returns></returns>
         public SchemaVersion ReadSchemaVersion()
         {
-            return ReadEnum<SchemaVersion>();
+            return (SchemaVersion)ReadUInt32();
         }
 
         /// <summary>
@@ -191,7 +193,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <returns></returns>
         public MessageType ReadMessageType()
         {
-            return ReadEnum<MessageType>();
+            return (MessageType)ReadUInt32();
         }
 
         /// <summary>
@@ -200,7 +202,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <returns></returns>
         public SpecialOperationMode ReadSpecialOperationMode()
         {
-            return ReadEnum<SpecialOperationMode>();
+            return (SpecialOperationMode)ReadByte();
         }
 
         /// <summary>
@@ -246,7 +248,7 @@ namespace WsjtxUtils.WsjtxMessages
         {
             var result = ReadQDate();
             result = result.AddMilliseconds(ReadUInt32());
-            var timespec = ReadEnum<Timespec>();
+            var timespec = (Timespec)ReadByte();
 
             DateTimeKind kind;
             switch (timespec)

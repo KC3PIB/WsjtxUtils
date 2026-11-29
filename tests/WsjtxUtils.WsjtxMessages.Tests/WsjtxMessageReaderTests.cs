@@ -15,27 +15,24 @@ namespace WsjtxUtils.WsjtxMessages.Tests
         }
 
         [TestMethod()]
-        [ExpectedException(typeof(ArgumentException))]
         public void WsjtxMessageReader_ThrowsException_WhenSourceBytesTooSmall()
         {
             var buffer = new Memory<byte>(new byte[4]);
-            _ = new WsjtxMessageReader(buffer);
+            Assert.ThrowsExactly<ArgumentException>(() => new WsjtxMessageReader(buffer));
         }
 
         [TestMethod()]
-        [ExpectedException(typeof(ArgumentException))]
         public void WsjtxMessageReader_ThrowsException_WhenSourceDoesNotHaveMagicValue()
         {
             var buffer = new Memory<byte>(new byte[WsjtxConstants.HeaderLengthInBytes]);
-            _ = new WsjtxMessageReader(buffer);
+            Assert.ThrowsExactly<ArgumentException>(() => new WsjtxMessageReader(buffer));
         }
 
         [TestMethod()]
-        [ExpectedException(typeof(NotImplementedException))]
         public void WsjtxMessageReader_ThrowsException_WhenEnumValueNotImplemented()
         {
             var reader = new WsjtxMessageReader(HeartbeatTests.HeartbeatMessage);
-            reader.ReadEnum<TestEnum>();
+            Assert.ThrowsExactly<NotImplementedException>(() => reader.ReadEnum<TestEnum>());
         }
     }
 }

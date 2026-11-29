@@ -3,7 +3,7 @@
 namespace WsjtxUtils.WsjtxMessages.Messages
 {
     /// <summary>
-    /// WSJT-X QsoLogged message
+    /// Contact details reported after logging a QSO in WSJT-X or JTDX.
     /// </summary>
     /// <remarks>
     /// The QSO logged message is  sent to the server(s)
@@ -99,7 +99,7 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         public string MyCall { get; set; }
 
         /// <summary>
-        /// Madienhead gridsquare sent
+        /// Local Maidenhead grid locator.
         /// </summary>
         public string MyGrid { get; set; }
 
@@ -118,11 +118,26 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         /// </summary>
         public string AdifPropagationMode { get; set; }
 
+        /// <summary>
+        /// Satellite name, or <see langword="null"/> if the wire field is absent.
+        /// </summary>
+        public string? SatelliteName { get; set; }
+
+        /// <summary>
+        /// Satellite operating mode, or <see langword="null"/> if the wire field is absent.
+        /// </summary>
+        public string? SatelliteMode { get; set; }
+
+        /// <summary>
+        /// Receive frequency as text supplied by WSJT-X, or <see langword="null"/> if the wire field is absent.
+        /// </summary>
+        public string? ReceiveFrequency { get; set; }
+
         #region IWsjtxDirectionOut
         /// <summary>
         ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
         /// </summary>
-        /// <param name="messageReader"></param>
+        /// <param name="messageReader">The reader positioned at the start of the datagram.</param>
         public override void ReadMessage(WsjtxMessageReader messageReader)
         {
             base.ReadMessage(messageReader);
@@ -142,16 +157,13 @@ namespace WsjtxUtils.WsjtxMessages.Messages
             MyCall = messageReader.ReadString();
             MyGrid = messageReader.ReadString();
 
-            // check if there is any remaining data. this is a workaround for #113, JTDX packets
-            if (!messageReader.IsDataAvailable())
-                return;
-            
-            ExchangeSent = messageReader.ReadString();
-            ExchangeReceived = messageReader.ReadString();
-            
-            // check if this is a newer WSJT-X packet with Propagation Mode
-            if (messageReader.IsDataAvailable())
-                AdifPropagationMode = messageReader.ReadString();
+            // JTDX ends at My Grid. WSJT-X has appended fields over time.
+            ExchangeSent = messageReader.IsDataAvailable() ? messageReader.ReadString() : string.Empty;
+            ExchangeReceived = messageReader.IsDataAvailable() ? messageReader.ReadString() : string.Empty;
+            AdifPropagationMode = messageReader.IsDataAvailable() ? messageReader.ReadString() : string.Empty;
+            SatelliteName = messageReader.IsDataAvailable() ? messageReader.ReadString() : null;
+            SatelliteMode = messageReader.IsDataAvailable() ? messageReader.ReadString() : null;
+            ReceiveFrequency = messageReader.IsDataAvailable() ? messageReader.ReadString() : null;
         }
         #endregion
     }
