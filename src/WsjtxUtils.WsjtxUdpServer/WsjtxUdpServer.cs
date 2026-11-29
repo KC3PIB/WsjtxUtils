@@ -94,27 +94,31 @@ namespace WsjtxUtils.WsjtxUdpServer
 
             _logger = logger ?? NullLogger<WsjtxUdpServer>.Instance;
 
-            // check if the address is multicast and setup accordingly
             IsMulticast = IsAddressMulticast(address);
-            LocalEndpoint = IsMulticast ? new IPEndPoint(IPAddress.Any, port) : new IPEndPoint(address, port);
+            var isIPv4 = address.AddressFamily == AddressFamily.InterNetwork;
+            var bindAddress = IsMulticast ? (isIPv4 ? IPAddress.Any : IPAddress.IPv6Any) : address;
+            LocalEndpoint = new IPEndPoint(bindAddress, port);
 
-            // setup UDP socket allowing for shared addresses
-            _socket = new Socket(SocketType.Dgram, ProtocolType.Udp)
+            // macOS requires an IPv4 socket for IPv4 group membership, even when a dual-stack socket can receive IPv4 unicast.
+            _socket = IsMulticast
+                ? new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp)
+                : new Socket(SocketType.Dgram, ProtocolType.Udp);
+            try
             {
-                ExclusiveAddressUse = false
-            };
-            _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _socket.Bind(LocalEndpoint);
+                _socket.ExclusiveAddressUse = false;
+                _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                _socket.Bind(LocalEndpoint);
 
-            // if multicast join the group
-            if (IsMulticast)
-            {
-                if (address.AddressFamily == AddressFamily.InterNetwork)
-                    _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership,
-                        new MulticastOption(address, LocalEndpoint.Address));
-                else
+                if (IsMulticast && isIPv4)
+                    _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(address));
+                else if (IsMulticast)
                     _socket.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.AddMembership,
-                        new IPv6MulticastOption(address));
+                        new IPv6MulticastOption(address, address.ScopeId));
+            }
+            catch
+            {
+                _socket.Dispose();
+                throw;
             }
         }
 

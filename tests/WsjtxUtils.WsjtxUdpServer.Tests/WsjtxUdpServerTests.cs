@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using WsjtxUtils.WsjtxMessages;
 using WsjtxUtils.WsjtxMessages.Messages;
 
 namespace WsjtxUtils.WsjtxUdpServer.Tests
@@ -243,48 +244,49 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
         }
 
         [TestMethod]
-        public void WsjtxUdpServerMulticast_WithMockMessageHandler_ParsesMessagesAndExecutesCorrectMessageHandler()
+        [DataRow("WSJT-X", "c19d62", false)]
+        [DataRow("JTDX", "", true)]
+        public async Task Multicast_WithClientHeartbeat_DispatchesAndRepliesToSender(string clientId, string revision,
+            bool omitRevision)
         {
-            // Arrange
-            var mockHandler = new Mock<IWsjtxUdpMessageHandler>();
-            mockHandler
-                .Setup(m => m.HandleHeartbeatMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(),
-                    It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
-                .Verifiable();
+            var received = new TaskCompletionSource<Heartbeat>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var handler = new Mock<IWsjtxUdpMessageHandler>();
+            handler.Setup(target => target.HandleHeartbeatMessageAsync(
+                    It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
+                .Returns((WsjtxUdpServer server, Heartbeat heartbeat, EndPoint sender, CancellationToken _) =>
+                {
+                    server.SendMessageTo(sender, new Heartbeat(heartbeat.Id, "test-server", string.Empty));
+                    received.TrySetResult(heartbeat);
+                    return Task.CompletedTask;
+                });
 
-            var logger = NullLogger<WsjtxUdpServer>.Instance;
-            using var server = new WsjtxUdpServer(
-                mockHandler.Object,
-                IPAddress.Parse("239.1.1.1"),
-                2237,
-                datagramBufferSize: 1500,
-                logger: logger
-            );
-            using var client = new UdpClient();
-            var serverEndpoint = new IPEndPoint(IPAddress.Parse("239.1.1.1"), 2237);
-            var cancellationTokenSource = new CancellationTokenSource();
+            int port;
+            using (var portProbe = new UdpClient(new IPEndPoint(IPAddress.Any, 0)))
+                port = ((IPEndPoint)portProbe.Client.LocalEndPoint!).Port;
 
-            // Act
-            server.Start(cancellationTokenSource);
-            client.Send(HeartbeatMessage.Span.ToArray(), HeartbeatMessage.Span.Length, serverEndpoint);
-            Thread.Sleep(500);
+            var group = IPAddress.Parse("239.1.1.1");
+            using var listener = new WsjtxUdpServer(handler.Object, group, port);
+            using var client = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
+            var datagram = new byte[256];
+            var length = new Heartbeat(clientId, "test-client", revision).WriteMessageTo(datagram);
+            if (omitRevision)
+                length -= sizeof(uint); // JTDX omits the empty revision field and its length prefix.
 
-            // Assert
-            Assert.IsTrue(server.IsRunning, "Server should be running");
-            Assert.IsTrue(server.IsMulticast, "239.1.1.1 is multicast");
+            listener.Start();
+            client.Send(datagram, length, new IPEndPoint(group, port));
 
-            mockHandler.Verify(m => m.HandleHeartbeatMessageAsync(
-                It.IsAny<WsjtxUdpServer>(),
-                It.IsAny<Heartbeat>(),
-                It.IsAny<EndPoint>(),
-                It.IsAny<CancellationToken>()
-            ), Times.AtLeastOnce(), "Heartbeat handler should have been called");
+            var replyTask = client.ReceiveAsync();
+            var timeout = Task.Delay(TimeSpan.FromSeconds(3));
+            Assert.AreSame(received.Task, await Task.WhenAny(received.Task, timeout));
+            Assert.AreSame(replyTask, await Task.WhenAny(replyTask, timeout));
 
-            // Clean up
-            cancellationTokenSource.Cancel();
-            server.Stop();
-            Assert.IsFalse(server.IsRunning, "Server should be stopped");
+            var incoming = await received.Task;
+            Assert.AreEqual(clientId, incoming.Id);
+            Assert.AreEqual(revision, incoming.Revision);
+
+            var reply = (Heartbeat)((await replyTask).Buffer.AsMemory().DeserializeWsjtxMessage()!);
+            Assert.AreEqual(clientId, reply.Id);
+            Assert.AreEqual("test-server", reply.Version);
         }
 
         [TestMethod]
