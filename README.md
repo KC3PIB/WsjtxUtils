@@ -1,78 +1,47 @@
 # WsjtxUtils
-A class library and usage examples related to interacting with [WSJT-X](https://wsjt.sourceforge.io/wsjtx.html) through the UDP interface in .NET and .NET Framework. This library allows for parsing and creating WSJT-X >= 2.2 messages and a lightweight UDP server that supports reading and writing WSJT-X messages utilizing async/await.
 
-## Packages
-Precompiled packages are available via NuGet.
-|Package|NuGet Stable|NuGet Pre-release|
-|:--|:--|:--|
-|[WsjtxUtils.WsjtxMessages](https://www.nuget.org/packages/WsjtxUtils.WsjtxMessages/)|[![WsjtxUtils.WsjtxMessages](https://img.shields.io/nuget/v/WsjtxUtils.WsjtxMessages.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxMessages/)|[![WsjtxUtils.WsjtxMessages](https://img.shields.io/nuget/vpre/WsjtxUtils.WsjtxMessages.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxMessages/)|
-|[WsjtxUtils.WsjtxUdpServer](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/)|[![WsjtxUtils.WsjtxUdpServer](https://img.shields.io/nuget/v/WsjtxUtils.WsjtxUdpServer.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/)|[![WsjtxUtils.WsjtxUdpServer](https://img.shields.io/nuget/vpre/WsjtxUtils.WsjtxUdpServer.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/)|
+WsjtxUtils is a pair of .NET libraries for building applications that communicate with WSJT-X over UDP. Use it to receive decoded signals and logged contacts, track station status, or send commands to a client. The repository includes examples that print incoming messages as JSON and update the station’s Maidenhead grid locator from a serial GPS.
 
-## Table of Contents
-- [WsjtxUtils.WsjtxMessages](#wsjtxutilswsjtxmessages)
-- [WsjtxUtils.WsjtxUdpServer](#wsjtxutilswsjtxudpserver)
-- [WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole](#wsjtxutilswsjtxudpserverexamplewritejsontoconsole)
-- [WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS](#wsjtxutilswsjtxudpserverexampleupdategridfromgps)
+| Package | Use it when | Stable | Prerelease |
+| --- | --- | --- | --- |
+| [WsjtxUtils.WsjtxMessages](https://www.nuget.org/packages/WsjtxUtils.WsjtxMessages/) | You already have a datagram or your own transport. It reads and writes protocol messages and extracts contact details from supported decodes. [Messages quickstart](src/WsjtxUtils.WsjtxMessages/README.md) | [![Stable WsjtxUtils.WsjtxMessages version](https://img.shields.io/nuget/v/WsjtxUtils.WsjtxMessages.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxMessages/) | [![Prerelease WsjtxUtils.WsjtxMessages version](https://img.shields.io/nuget/vpre/WsjtxUtils.WsjtxMessages.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxMessages/) |
+| [WsjtxUtils.WsjtxUdpServer](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/) | You want a UDP listener that dispatches typed messages and can track clients. Installing it also brings in the Messages library. [UDP server quickstart](src/WsjtxUtils.WsjtxUdpServer/README.md) | [![Stable WsjtxUtils.WsjtxUdpServer version](https://img.shields.io/nuget/v/WsjtxUtils.WsjtxUdpServer.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/) | [![Prerelease WsjtxUtils.WsjtxUdpServer version](https://img.shields.io/nuget/vpre/WsjtxUtils.WsjtxUdpServer.svg)](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/) |
 
-## WsjtxUtils.WsjtxMessages
-The [WsjtxMessages](src/WsjtxUtils.WsjtxMessages) library contains the classes and methods needed to serialize and deserialize WSJT-X messages in the QT QDataStream format specified in the WSJT-X source code in [NetworkMessage.hpp](https://sourceforge.net/p/wsjt/wsjtx/ci/master/tree/Network/NetworkMessage.hpp).
+The library projects build assets for .NET Framework 4.8 and .NET 6, 8, 9, 10, and 11. Check the Frameworks tab on NuGet for the assets shipped with the version you install.
 
-We can easily read messages from a memory source using the extension methods provided.
-```csharp
-Memory<byte> source= new(new byte[] { 0xAD, 0xBC, 0xCB, 0xDA, 0x00, 0x00, ... };
-WsjtxMessage? message = source.DeserializeWsjtxMessage();
-```
+## Run the examples
 
-We can write messages to a memory source just as quickly.
-```csharp
-Clear message = new("WSJT-X", ClearWindow.BandActivity);
+Run these commands from the repository root with the SDK selected by `global.json`.
 
-var buffer = GC.AllocateArray<byte>(1500, false);
-var numberOfBytesWritten = message.WriteMessageTo(buffer);
-```
+### Print received messages as JSON
 
-[WsjtxQsoParser](https://github.com/KC3PIB/WsjtxUtils/blob/main/src/WsjtxUtils.WsjtxMessages/QsoParsing/WsjtxQsoParser.cs) is a utility class attempting to extract as much relevant QSO information from 77-bit modes (FST4, FT4, FT8, MSK144, Q65) WSJT-X [Decode](https://github.com/KC3PIB/WsjtxUtils/blob/main/src/WsjtxUtils.WsjtxMessages/Messages/Decode.cs) messages. The returned [WsjtxQso](src/WsjtxUtils.WsjtxMessages/QsoParsing/WsjtxQso.cs) will have the state of the QSO in progress and callsigns, grid square, and report if available.
-```csharp
-var qso = WsjtxQsoParser.ParseDecode(decode);
- 
-var dxCallsign = qso.DXCallsign;
-var deCallsign = qso.DECallsign;
-var grid = qso.GridSquare;
-var report = qso.Report;
-```
+In WSJT-X, set the UDP server to `127.0.0.1` and port `2237`. Run the example and press Ctrl+C to stop it.
 
-[WsjtxUtils.WsjtxMessages](src/WsjtxUtils.WsjtxMessages) does not contain a server implementation to allow flexibility and use cases where no server or a custom server is required.
-
-## WsjtxUtils.WsjtxUdpServer
-[WsjtxUdpServer](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxUdpServer/WsjtxUdpServer.cs) is a lightweight, multicast-capable, asynchronous UDP server for WSJT-X clients. [IWsjtxUdpMessageHandler](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxUdpServer/IWsjtxUdpMessageHandler.cs) describes an interface that allows WsjtxUdpServer to handle all potential incoming messages from WSJT-X.  Create a class that implements [IWsjtxUdpMessageHandler](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxUdpServer/IWsjtxUdpMessageHandler.cs) and pass this class to the UDP server's constructor to begin processing messages asynchronously.
-```csharp
-IWsjtxUdpMessageHandler messageHandler = new SomeCustomMessageHandler();
-var cancellationTokenSource = new CancellationTokenSource();
-
-using var server = new WsjtxUdpServer(messageHandler, IPAddress.Any);
-server.Start(cancellationTokenSource);
-
-// do other stuff while the server is running and processing messages
-while (!cancellationTokenSource.IsCancellationRequested) { }
-
-server.Stop();
-```
-[WsjtxUdpServerBaseAsyncMessageHandler](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxUdpServer/WsjtxUdpServerBaseAsyncMessageHandler.cs) is an abstract class that implements [IWsjtxUdpMessageHandler](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxUdpServer/IWsjtxUdpMessageHandler.cs) and provides a basic set of capabilities. It tracks WSJT-X clients and, if available, the last state for each client that has communicated with the server during the previous timeout window, which defaults to 5 minutes. There are properties for connected clients and callbacks used to execute a target function based on specific events, newly connected WSJT-X clients, clients who send the close message, and clients who have not communicated with the server during the previous timeout window.
-
-
-## WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole
-An example console application that writes received WSJT-X messages to the console as JSON. [WriteMessageToConsoleAsJsonHandler](src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole/WriteMessageToConsoleAsJsonHandler.cs) provides an example of receiving and processing WSJT-X messages by implementing the abstract class [WsjtxUdpServerBaseAsyncMessageHandler](src/WsjtxUtils.WsjtxUdpServer/WsjtxUdpServerBaseAsyncMessageHandler.cs).
-
-The server defaults to the local loopback address and a port of 2237 but can be overridden via command-line arguments.
 ```sh
-WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole.exe <Server IP> <Server Port>
-WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole.exe 224.0.0.1 2237
+dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0
 ```
-## WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
-An example console application that demonstrates using a NEMA GPS device to determine the current maidenhead grid square and sends a Location message to all connected WSJT-X clients. The GPS device defaults to 'COM3' and 9600 baud, while the server defaults to the local loopback address and port 2237 but can be overridden via command-line arguments.
 
-> **NOTE:** Enable the AutoGrid option in WSJT-X settings within Station Details to allow for the reception of Location UDP messages.
+To listen on a multicast group, pass the group and port after `--` and configure WSJT-X to use the same values.
+
 ```sh
-WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS.exe <GPS COM> <GPS Baudrate> <Server IP> <Server Port>
-WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS.exe COM29 9600 224.0.0.1 2237
+dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0 -- 239.1.1.1 2237
 ```
+
+### Update the WSJT-X grid locator from GPS
+
+Connect a serial GPS device that outputs NMEA data. Enable AutoGrid under Station Details in WSJT-X so it can accept location updates. The example defaults to `COM3`, 9600 baud, and UDP endpoint `127.0.0.1:2237`. Pass the serial port, baud rate, address, and port to override those defaults.
+
+```sh
+dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS -f net11.0 -- COM29 9600 127.0.0.1 2237
+```
+
+## Build and test
+
+```sh
+dotnet build WsjtxUtils.sln -warnaserror
+dotnet test WsjtxUtils.sln
+```
+
+Install the runtimes targeted by the test projects to run the full matrix. The .NET Framework 4.8 tests run on Windows. To test a single target, add `-f net11.0` or the framework you want to test.
+
+[Report an issue](https://github.com/KC3PIB/WsjtxUtils/issues) · [MIT license](LICENSE)

@@ -1,27 +1,53 @@
 ﻿# WsjtxUtils.WsjtxMessages
-The [WsjtxMessages](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxMessages) library contains the classes and methods needed to serialize and deserialize WSJT-X messages in the QT QDataStream format specified in the WSJT-X source code in [NetworkMessage.hpp](https://sourceforge.net/p/wsjt/wsjtx/ci/master/tree/Network/NetworkMessage.hpp).
 
-We can easily read messages from a memory source using the extension methods provided.
-```csharp
-Memory<byte> source= new(new byte[] { 0xAD, 0xBC, 0xCB, 0xDA, 0x00, 0x00, ... };
-WsjtxMessage? message = source.DeserializeWsjtxMessage();
-```
-We can write messages to a memory source just as quickly.
-```csharp
-Clear message = new("WSJT-X", ClearWindow.BandActivity);
+Read and write WSJT-X UDP messages from .NET. Use this package when your application handles its own transport or already has the bytes of a datagram.
 
-var buffer = GC.AllocateArray<byte>(1500, false);
-var numberOfBytesWritten = message.WriteMessageTo(buffer);
+```sh
+dotnet add package WsjtxUtils.WsjtxMessages
 ```
 
-[WsjtxQsoParser](https://github.com/KC3PIB/WsjtxUtils/blob/main/src/WsjtxUtils.WsjtxMessages/QsoParsing/WsjtxQsoParser.cs) is a utility class attempting to extract as much relevant QSO information from 77-bit modes (FST4, FT4, FT8, MSK144, Q65) WSJT-X [Decode](https://github.com/KC3PIB/WsjtxUtils/blob/main/src/WsjtxUtils.WsjtxMessages/Messages/Decode.cs) messages. The returned [WsjtxQso](src/WsjtxUtils.WsjtxMessages/QsoParsing/WsjtxQso.cs) will have the state of the QSO in progress and callsigns, grid square, and report if available.
+## Write and read a heartbeat
+
+`Heartbeat` travels in both directions, so you can try this example without running WSJT-X. The writer returns the number of bytes used. Pass that slice to the reader so it sees exactly one datagram.
+
 ```csharp
-var qso = WsjtxQsoParser.ParseDecode(decode);
- 
-var dxCallsign = qso.DXCallsign;
-var deCallsign = qso.DECallsign;
-var grid = qso.GridSquare;
-var report = qso.Report;
+using System;
+using WsjtxUtils.WsjtxMessages;
+using WsjtxUtils.WsjtxMessages.Messages;
+
+var heartbeat = new Heartbeat("example-client", "1.0", "");
+var buffer = new byte[256];
+int bytesWritten = heartbeat.WriteMessageTo(buffer);
+
+if (buffer.AsMemory(0, bytesWritten).DeserializeWsjtxMessage() is Heartbeat received)
+{
+    Console.WriteLine($"{received.Id} {received.Version}");
+}
 ```
 
-WsjtxMessages does not contain a server implementation to allow flexibility and use cases where no server or a custom server is required. A basic UDP server using [WsjtxUtils.WsjtxMessages](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxMessages) is available with [WsjtxUtils.WsjtxUdpServer](https://github.com/KC3PIB/WsjtxUtils/tree/main/src/WsjtxUtils.WsjtxUdpServer).
+For a UDP receive buffer, use the actual number of bytes received in place of `bytesWritten`. Message directions are from WSJT-X’s perspective. The reader handles messages sent by WSJT-X, and the writer handles messages sent to it. Check the [WSJT-X wire protocol](https://github.com/WSJTX/wsjtx/blob/master/Network/NetworkMessage.hpp) for field layouts and directions.
+
+## Extract contact details from a decode
+
+Once you have a `Decode` message, the QSO parser can extract callsigns, a grid locator, a report, and the exchange stage when those details are present. It supports FST4, FT4, FT8, MSK144, and Q65. Check the mode first if your application receives decodes from other modes.
+
+```csharp
+using System;
+using WsjtxUtils.WsjtxMessages;
+using WsjtxUtils.WsjtxMessages.Messages;
+using WsjtxUtils.WsjtxMessages.QsoParsing;
+
+void PrintContact(byte[] buffer, int bytesReceived)
+{
+    if (buffer.AsMemory(0, bytesReceived).DeserializeWsjtxMessage() is Decode decode &&
+        decode.DecodeModeNotationsToString() is "FST4" or "FT4" or "FT8" or "MSK144" or "Q65")
+    {
+        var qso = WsjtxQsoParser.ParseDecode(decode);
+        Console.WriteLine($"{qso.DECallsign} {qso.GridSquare} {qso.Report}");
+    }
+}
+```
+
+Use [WsjtxUtils.WsjtxUdpServer](https://www.nuget.org/packages/WsjtxUtils.WsjtxUdpServer/) if you also need a listener and message handlers. See the **Frameworks** tab on NuGet for the assets in your package version.
+
+[Source and examples](https://github.com/KC3PIB/WsjtxUtils) · [Report an issue](https://github.com/KC3PIB/WsjtxUtils/issues)
