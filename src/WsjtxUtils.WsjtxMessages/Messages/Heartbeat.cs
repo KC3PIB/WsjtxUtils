@@ -33,7 +33,7 @@
         }
 
         /// <summary>
-        /// Maximum schema number common to the client and server
+        /// Highest wire schema the sender accepts. The message header carries the schema used for this datagram.
         /// </summary>
         public SchemaVersion MaximumSchemaNumber { get; set; }
 

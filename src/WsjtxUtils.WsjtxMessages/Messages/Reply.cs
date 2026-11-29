@@ -6,7 +6,7 @@
     /// <remarks>
     /// Initiate a QSO by sending this message to a client. WSJT-X filters this message and only
     /// acts upon it if the message exactly describes a prior decode and that decode is a CQ
-    /// or QRZ message.The action taken is exactly equivalent to the user double clicking the
+    /// or QRZ message. The action taken is exactly equivalent to the user double clicking the
     /// message in the "Band activity" window.
     /// </remarks>
     public class Reply : WsjtxMessage, IWsjtxDirectionIn
@@ -86,7 +86,7 @@
         /// </summary>
         /// <remarks>
         /// Low confidence decodes are flagged in protocols where the decoder
-        /// has knows that a decode has a higher than normal probability
+        /// knows that a decode has a higher than normal probability
         /// of being false, they should not be reported on publicly
         /// accessible services without some attached warning or further validation.
         /// </remarks>

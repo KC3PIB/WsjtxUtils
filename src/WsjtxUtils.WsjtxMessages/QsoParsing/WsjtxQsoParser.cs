@@ -9,10 +9,11 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
     public static class WsjtxQsoParser
     {
         /// <summary>
-        /// Attempt to parse as much information as possible about the OSO of a WSJT-X decode packet
+        /// Extracts contact information from a decode in a supported 77-bit mode.
         /// </summary>
-        /// <param name="decode"></param>
-        /// <returns></returns>
+        /// <param name="decode">The decoded transmission to parse.</param>
+        /// <returns>The contact details that could be extracted from the decode.</returns>
+        /// <exception cref="NotImplementedException">The decode mode has no parser.</exception>
         public static WsjtxQso ParseDecode(Decode decode)
         {
             var mode = decode.DecodeModeNotationsToString();

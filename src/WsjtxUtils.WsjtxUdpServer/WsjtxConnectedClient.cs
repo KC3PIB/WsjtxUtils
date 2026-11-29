@@ -7,7 +7,7 @@ using WsjtxUtils.WsjtxMessages.Messages;
 namespace WsjtxUtils.WsjtxUdpServer
 {
     /// <summary>
-    /// A client connected to the WSJT-X UDP server
+    /// State tracked for a client that has communicated with the UDP server.
     /// </summary>
     public class WsjtxConnectedClient
     {
@@ -31,7 +31,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         public string ClientId { get; set; }
 
         /// <summary>
-        /// The UDP enpoint of the connected client
+        /// The client’s UDP endpoint.
         /// </summary>
         public EndPoint Endpoint { get; set; }
 
@@ -42,7 +42,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         public Status? Status { get; set; }
 
         /// <summary>
-        /// The last datetime of communications from the client
+        /// The last recorded communication time in UTC.
         /// </summary>
         public DateTime LastCommunications { get; set; }
     }

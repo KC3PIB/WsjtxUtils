@@ -22,7 +22,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         public virtual Func<WsjtxConnectedClient, Task>? ClientConnectedCallback { get; set; }
 
         /// <summary>
-        /// A function to be executed when a WSJT-X client closes the main window
+        /// Called when a Close message removes a tracked client.
         /// </summary>
         public virtual Func<WsjtxConnectedClient, Task>? ClientClosedCallback { get; set; }
 
@@ -39,8 +39,8 @@ namespace WsjtxUtils.WsjtxUdpServer
             = new ConcurrentDictionary<string, WsjtxConnectedClient>();
 
         /// <summary>
-        /// The period in seconds that a connected client will exist in the
-        /// <see cref="ConnectedClients"/> with no communication
+        /// Idle time in seconds after which a client is eligible for removal.
+        /// Expiry is checked when an incoming message updates client tracking.
         /// </summary>
         public virtual int ConnectedClientExpiryInSeconds { get; set; } = 300; // default 5 mins
 
@@ -205,10 +205,7 @@ namespace WsjtxUtils.WsjtxUdpServer
             if (isNewClient)
                 ClientConnectedCallback?.Invoke(ConnectedClients[clientId]);
 
-            // build a list of all clients which have not communicated with
-            // the server for the window specified in lastHeardWindowSeconds
-            // and remove those clients from the connected clients list while
-            // executing the client expired callback on each client found
+            // Expire stale entries during traffic processing and notify callers after removal.
             var expiredClients = ConnectedClients.Values
                    .Where(target => (DateTime.UtcNow - target.LastCommunications).TotalSeconds > ConnectedClientExpiryInSeconds)
                    .Select(target => target.ClientId);

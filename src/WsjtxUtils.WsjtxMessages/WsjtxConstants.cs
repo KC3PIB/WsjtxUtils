@@ -41,7 +41,7 @@
         public const uint MagicNumber = 0xadbccbda;
 
         /// <summary>
-        /// Length of wsjtx packet header in bytes
+        /// Size of the magic number and schema fields, before the message type.
         /// </summary>
         public const int HeaderLengthInBytes = 8;
 

@@ -84,11 +84,11 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             await handler.HandleClosedMessageAsync(mockServer.Object, new Close() { Id = clientA.ClientId },
                 clientA.Endpoint);
 
-            // assert that connected clients list is correct and sleep to allow for expiry
+            // Verify A was removed, then wait until B is eligible for expiry.
             Assert.IsTrue(handler.ConnectedClients.Count == 1);
             Thread.Sleep(1000);
 
-            // client A reconnects and client B expires
+            // A’s new status triggers a tracking update that expires B.
             await handler.HandleStatusMessageAsync(mockServer.Object, new Status() { Id = clientA.ClientId },
                 clientA.Endpoint);
 

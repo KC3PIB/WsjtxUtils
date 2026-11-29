@@ -33,8 +33,7 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
             // setup result object
             WsjtxQso result = new WsjtxQso(_decodeMessage);
 
-            // if there is less than two parts, it's telemetry, freetext
-            // and in an unknown QSO state
+            // A single token cannot identify a QSO exchange. Preserve it as report text.
             var length = _parts.Length;
             if (length < 2)
             {
@@ -47,7 +46,7 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
             _deCallSignIndex = 1;
             _dxCallSignIndex = 0;
 
-            // check if the decoded message is a station calling CQ
+            // Treat CQ and QRZ as calls for a reply.
             if (IsCQ(_parts.First()))
             {
                 ParseCQ(result);
@@ -111,7 +110,7 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
             qso.QsoState = WsjtxQsoState.CallingCq;
             var lastPartIndex = LastPartIndex(qso);
 
-            // Does the CQ call have a modifer (DX, POTA, TEST, etc.)
+            // In the four-token CQ layout, the second token is the calling modifier.
             if (lastPartIndex == 3)
             {
                 qso.CallingModifier = _parts[1];
@@ -235,12 +234,12 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
         /// <returns></returns>
         private static string[] NormalizedSplit(string message)
         {
-            // remove semicolons
+            // Keep the part of a compound message after the first semicolon.
             var semicolonIndex = message.IndexOf(';');
             if (semicolonIndex > -1)
                 message = message.Substring(semicolonIndex + 1);
 
-            // remove lt, gt, and split on spaces
+            // Strip callsign brackets and omit standalone uncertainty markers.
             return message
                 .Replace("<", "")
                 .Replace(">", "")

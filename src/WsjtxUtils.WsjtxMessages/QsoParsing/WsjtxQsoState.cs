@@ -25,7 +25,7 @@
         /// <remarks>Corresponds with TX 3</remarks>
         RogerReport = 3,
         /// <summary>
-        /// Sending a roger signal report
+        /// Acknowledging the exchange with RRR or RR73.
         /// </summary>
         /// <remarks>Corresponds with TX 4</remarks>
         Rogers = 4,
