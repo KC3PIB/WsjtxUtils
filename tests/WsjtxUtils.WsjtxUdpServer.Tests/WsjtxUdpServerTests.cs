@@ -452,6 +452,27 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
         }
 
         [TestMethod]
+        public async Task SendMessageToAsync_WithCanceledToken_SkipsDatagramAndAllowsNextSend()
+        {
+            var handler = new Mock<IWsjtxUdpMessageHandler>();
+            using var server = new WsjtxUdpServer(handler.Object, IPAddress.Loopback, 0);
+            using var receiver = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            var destination = receiver.Client.LocalEndPoint!;
+            var canceled = new CancellationToken(canceled: true);
+
+            await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+                await server.SendMessageToAsync(destination, new Heartbeat("canceled", "test", string.Empty), canceled));
+
+            var sent = await server.SendMessageToAsync(destination, new Heartbeat("sent", "test", string.Empty));
+            var reply = receiver.ReceiveAsync();
+            Assert.AreSame(reply, await Task.WhenAny(reply, Task.Delay(TimeSpan.FromSeconds(5))));
+            var datagram = (await reply).Buffer;
+            Assert.AreEqual(sent, datagram.Length);
+            var heartbeat = (Heartbeat)datagram.AsMemory().DeserializeWsjtxMessage()!;
+            Assert.AreEqual("sent", heartbeat.Id);
+        }
+
+        [TestMethod]
         public async Task WsjtxUdpServer_WithMockMessageHandler_ShouldThrowWhenSendMessageToAsyncCalledWithNoClientId()
         {
             // Arrange

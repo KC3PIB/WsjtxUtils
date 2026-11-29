@@ -256,7 +256,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <typeparam name="T"></typeparam>
         /// <param name="remoteEndpoint"></param>
         /// <param name="message"></param>
-        /// <param name="cancellationToken">A cancellation token currently unused by the socket send.</param>
+        /// <param name="cancellationToken">A token that cancels the send. On .NET Framework 4.8 it is checked before submitting the send.</param>
         /// <returns>The number of bytes sent.</returns>
         public async ValueTask<int> SendMessageToAsync<T>(EndPoint remoteEndpoint, T message,
             CancellationToken cancellationToken = default) where T : WsjtxMessage, IWsjtxDirectionIn
@@ -265,12 +265,20 @@ namespace WsjtxUtils.WsjtxUdpServer
                 throw new ArgumentException($"The client id can not be null or empty when sending {typeof(T).Name}.",
                     nameof(message));
 
+            cancellationToken.ThrowIfCancellationRequested();
+
             var datagramBuffer = ArrayPool<byte>.Shared.Rent(_datagramBufferSize);
             try
             {
                 var bytesWritten = message.WriteMessageTo(datagramBuffer);
+#if NETFRAMEWORK
+                cancellationToken.ThrowIfCancellationRequested();
                 return await _socket.SendToAsync(new ArraySegment<byte>(datagramBuffer, 0, bytesWritten),
-                    SocketFlags.None, remoteEndpoint);
+                    SocketFlags.None, remoteEndpoint).ConfigureAwait(false);
+#else
+                return await _socket.SendToAsync(datagramBuffer.AsMemory(0, bytesWritten),
+                    SocketFlags.None, remoteEndpoint, cancellationToken).ConfigureAwait(false);
+#endif
             }
             finally
             {
