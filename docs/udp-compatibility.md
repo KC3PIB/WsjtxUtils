@@ -23,7 +23,9 @@ For type 51, the reviewed JTDX implementation reads a direction string followed 
 
 ## Peer selection and schema
 
-Set `WsjtxUdpServer.IsJtdxPeer` before starting the server when you know which endpoints belong to JTDX. For direct parsing, pass `isJtdx: true` to `DeserializeWsjtxMessage` for those peers. This preserves JTDX's signed receive and transmit offsets and its transmit-first flag. The default status layout uses the WSJT-X special-operation fields. Both products emit the same status message ID.
+The default decoder reads shared status fields and unambiguous WSJT-X extensions. A lone trailing byte of `0` or `1` can mean either a WSJT-X special operation mode or a JTDX transmit-first flag. In that case, `HasSpecialOperationMode` is false and `JtdxTxFirst` is null. Check `HasSpecialOperationMode` before treating the default `SpecialOperationMode.NONE` as a reported value.
+
+When the sender is known, configure `WsjtxUdpServer.IsJtdxPeer` before starting the server or pass `isJtdx` to `DeserializeWsjtxMessage`. Use `true` for JTDX to expose signed offsets and the transmit-first flag, or `false` for WSJT-X to decode its operation mode in a short packet.
 
 For QSOLogged, optional fields depend on the peer and build. Recent WSJT-X packets can include satellite name, satellite mode, and receive frequency. Read each optional field only when it has a value.
 

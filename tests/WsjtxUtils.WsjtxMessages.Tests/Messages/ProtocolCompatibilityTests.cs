@@ -24,6 +24,28 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
             Assert.AreEqual((int?)-250, status.JtdxTxOffsetFrequencyHz);
             Assert.AreEqual((bool?)txFirst, status.JtdxTxFirst);
             Assert.AreEqual(SpecialOperationMode.NONE, status.SpecialOperationMode);
+            Assert.IsFalse(status.HasSpecialOperationMode);
+        }
+
+        [TestMethod]
+        [DataRow(0, SpecialOperationMode.NONE)]
+        [DataRow(1, SpecialOperationMode.NAVHF)]
+        public void Status_WithAmbiguousSuffix_DecodesSharedFieldsWithoutAssumingPeer(
+            int trailingByte, SpecialOperationMode expectedWsjtxMode)
+        {
+            var datagram = StatusTests.StatusMessageNotTxing.Slice(0, 106).ToArray().AsMemory();
+            datagram.Span[105] = (byte)trailingByte;
+
+            var automatic = (Status)datagram.DeserializeWsjtxMessage()!;
+            var wsjtx = (Status)datagram.DeserializeWsjtxMessage(isJtdx: false)!;
+
+            Assert.AreEqual(wsjtx.DialFrequencyInHz, automatic.DialFrequencyInHz);
+            Assert.AreEqual(wsjtx.RXOffsetFrequencyHz, automatic.RXOffsetFrequencyHz);
+            Assert.IsFalse(automatic.HasSpecialOperationMode);
+            Assert.IsNull(automatic.JtdxTxFirst);
+            Assert.IsNull(automatic.JtdxRxOffsetFrequencyHz);
+            Assert.IsTrue(wsjtx.HasSpecialOperationMode);
+            Assert.AreEqual(expectedWsjtxMode, wsjtx.SpecialOperationMode);
         }
 
         [TestMethod]
@@ -40,6 +62,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
             var status = (Status)((Memory<byte>)datagram).DeserializeWsjtxMessage()!;
 
             Assert.AreEqual(mode, status.SpecialOperationMode);
+            Assert.IsTrue(status.HasSpecialOperationMode);
             Assert.IsNull(status.JtdxTxFirst);
         }
 

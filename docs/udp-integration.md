@@ -28,7 +28,7 @@ Expect three JSON objects with the client ID `WSJT-X`. The heartbeat reports ver
 
 Override the relevant methods on `WsjtxUdpServerBaseAsyncMessageHandler`. Call the base implementations to retain client tracking and the latest received status. Use the incoming message's client ID and remote endpoint when sending a directed reply. Choose the schema and permitted commands for that peer in your application.
 
-For known JTDX endpoints, set the listener's `IsJtdxPeer` predicate before starting it so the reader can account for JTDX status layout differences. See the [protocol compatibility reference](udp-compatibility.md) for the message matrix and schema behavior. When reading datagrams directly with the Messages library, pass the JTDX flag when you know the sender is JTDX.
+The listener decodes shared status fields automatically. Use the optional `IsJtdxPeer` predicate for known endpoints when you need peer-specific fields from ambiguous packets. For direct parsing, use the `isJtdx` overload for known senders. See the [protocol compatibility reference](udp-compatibility.md) for field availability and schema behavior.
 
 ## Troubleshoot a connection
 

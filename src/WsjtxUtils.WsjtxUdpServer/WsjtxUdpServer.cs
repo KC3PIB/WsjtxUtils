@@ -81,8 +81,8 @@ namespace WsjtxUtils.WsjtxUdpServer
         public IPEndPoint LocalEndpoint { get; private set; }
 
         /// <summary>
-        /// Identifies known JTDX peers by source endpoint for status decoding.
-        /// Configure before starting the server. When unset, the server uses the WSJT-X status layout.
+        /// Optionally selects the status layout by source endpoint. Return true for JTDX or false for WSJT-X.
+        /// Configure before starting the server. When unset, ambiguous status extensions are left undecoded.
         /// </summary>
         public Func<EndPoint, bool>? IsJtdxPeer { get; set; }
 
@@ -375,7 +375,10 @@ namespace WsjtxUtils.WsjtxUdpServer
 
                     // extract the framed packet based on the number of bytes that were read
                     var frame = datagramBuffer.AsMemory(0, result.ReceivedBytes);
-                    var message = frame.DeserializeWsjtxMessage(IsJtdxPeer?.Invoke(result.RemoteEndPoint) == true);
+                    var peerSelector = IsJtdxPeer;
+                    var message = peerSelector is null
+                        ? frame.DeserializeWsjtxMessage()
+                        : frame.DeserializeWsjtxMessage(peerSelector(result.RemoteEndPoint));
                     if (message is null)
                     {
                         _logger?.LogWarning("Received invalid or null WSJT-X frame from {RemoteEndpoint}, skipping.",

@@ -53,6 +53,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
             Assert.AreEqual(string.Empty, message.SubMode);
             Assert.IsFalse(message.FastMode);
             Assert.AreEqual(SpecialOperationMode.NONE, message.SpecialOperationMode);
+            Assert.IsTrue(message.HasSpecialOperationMode);
             Assert.AreEqual(uint.MaxValue, message.FrequencyTolerance);
             Assert.AreEqual(uint.MaxValue, message.TRPeriod);
             Assert.AreEqual("Default", message.ConfigurationName);

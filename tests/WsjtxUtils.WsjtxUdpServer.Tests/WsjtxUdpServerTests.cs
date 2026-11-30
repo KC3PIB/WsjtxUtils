@@ -137,30 +137,32 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
         }
 
         [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
-        public async Task ReceiveLoop_WithMixedPeers_ContinuesAfterInvalidFrame(bool unknownType)
+        [DataRow(false, false)]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        [DataRow(true, true)]
+        public async Task ReceiveLoop_WithMixedPeers_ContinuesAfterInvalidFrame(bool unknownType, bool selectPeerLayout)
         {
             var wsjtxReceived = new TaskCompletionSource<Status>(TaskCreationOptions.RunContinuationsAsynchronously);
             var jtdxReceived = new TaskCompletionSource<Status>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var logger = new ErrorLogger();
-            var handler = new Mock<IWsjtxUdpMessageHandler>();
-            handler.Setup(target => target.HandleStatusMessageAsync(
-                    It.IsAny<WsjtxUdpServer>(), It.IsAny<Status>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns((WsjtxUdpServer _, Status status, EndPoint _, CancellationToken _) =>
-                {
-                    (status.JtdxTxFirst.HasValue ? jtdxReceived : wsjtxReceived).TrySetResult(status);
-                    return Task.CompletedTask;
-                });
-
             var endpoint = GetLoopbackEndpoint();
             using var wsjtxPeer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             using var jtdxPeer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             var jtdxPort = ((IPEndPoint)jtdxPeer.Client.LocalEndPoint!).Port;
-            using var server = new WsjtxUdpServer(handler.Object, endpoint.Address, endpoint.Port, logger: logger)
-            {
-                IsJtdxPeer = sender => sender is IPEndPoint ip && ip.Port == jtdxPort
-            };
+
+            var logger = new ErrorLogger();
+            var handler = new Mock<IWsjtxUdpMessageHandler>();
+            handler.Setup(target => target.HandleStatusMessageAsync(
+                    It.IsAny<WsjtxUdpServer>(), It.IsAny<Status>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
+                .Returns((WsjtxUdpServer _, Status status, EndPoint sender, CancellationToken _) =>
+                {
+                    (((IPEndPoint)sender).Port == jtdxPort ? jtdxReceived : wsjtxReceived).TrySetResult(status);
+                    return Task.CompletedTask;
+                });
+
+            using var server = new WsjtxUdpServer(handler.Object, endpoint.Address, endpoint.Port, logger: logger);
+            if (selectPeerLayout)
+                server.IsJtdxPeer = sender => sender is IPEndPoint ip && ip.Port == jtdxPort;
 
             // Schema 2 WSJT-X status, shortened before the optional frequency tolerance.
             // The same bytes model a JTDX status where the final byte encodes Tx First.
@@ -183,11 +185,13 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             var wsjtx = await wsjtxReceived.Task;
             var jtdx = await jtdxReceived.Task;
             Assert.AreEqual(SchemaVersion.Version2, wsjtx.SchemaVersion);
-            Assert.AreEqual(SpecialOperationMode.NAVHF, wsjtx.SpecialOperationMode);
+            Assert.AreEqual(selectPeerLayout, wsjtx.HasSpecialOperationMode);
+            Assert.AreEqual(selectPeerLayout ? SpecialOperationMode.NAVHF : SpecialOperationMode.NONE, wsjtx.SpecialOperationMode);
             Assert.AreEqual(uint.MaxValue, wsjtx.FrequencyTolerance);
             Assert.AreEqual(SchemaVersion.Version2, jtdx.SchemaVersion);
             Assert.AreEqual(SpecialOperationMode.NONE, jtdx.SpecialOperationMode);
-            Assert.AreEqual(true, jtdx.JtdxTxFirst);
+            Assert.IsFalse(jtdx.HasSpecialOperationMode);
+            Assert.AreEqual(selectPeerLayout ? true : (bool?)null, jtdx.JtdxTxFirst);
             await CompleteWithinTimeout(server.StopAsync());
         }
 

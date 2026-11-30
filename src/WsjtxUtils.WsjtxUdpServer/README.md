@@ -59,7 +59,7 @@ The example uses modern C# syntax. In a .NET Framework 4.8 application, the same
 
 - To listen on multicast, pass the group address to the server constructor and configure WSJT-X to send to the same group and port.
 - The base handler tracks clients by ID and stores their last received status. It checks for idle clients as messages arrive. The default expiry threshold is five minutes.
-- The server reads both WSJT-X and JTDX heartbeats. Set `IsJtdxPeer` to identify known JTDX endpoints when decoding their status messages.
+- The server reads WSJT-X and JTDX heartbeats and shared status fields automatically. Set `IsJtdxPeer` for known endpoints if you need JTDX signed offsets or the transmit-first flag.
 - Use the sender endpoint and the client ID from an incoming message when addressing a reply. Schema negotiation and command selection are application responsibilities.
 
 [Console and GPS examples](https://github.com/KC3PIB/WsjtxUtils#run-the-examples) · [Report an issue](https://github.com/KC3PIB/WsjtxUtils/issues)
