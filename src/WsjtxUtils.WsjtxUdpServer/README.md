@@ -8,9 +8,9 @@ The quickstart uses the 2.0 API. Install the latest available package including 
 dotnet add package WsjtxUtils.WsjtxUdpServer --prerelease
 ```
 
-## Listen for heartbeats
+## Listen and reply to heartbeats
 
-In WSJT-X, set the UDP server address to `127.0.0.1` and the port to `2237`. Create a console project, install the package, and replace `Program.cs` with this example. Run it and wait for the next heartbeat. Press Ctrl+C to stop the listener.
+In WSJT-X, set the UDP server address to `127.0.0.1` and the port to `2237`. Create a console project, install the package, and replace `Program.cs` with this example. Run it and wait for the next heartbeat. The listener prints the sender and replies to the same client. Press Ctrl+C to stop the listener.
 
 ```csharp
 using System;
@@ -44,17 +44,25 @@ void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs args)
 
 sealed class HeartbeatHandler : WsjtxUdpServerBaseAsyncMessageHandler
 {
-    public override Task HandleHeartbeatMessageAsync(
+    public override async Task HandleHeartbeatMessageAsync(
         WsjtxUdpServer server, Heartbeat message, EndPoint endPoint,
         CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrEmpty(message.Id))
+            return;
+
+        await base.HandleHeartbeatMessageAsync(server, message, endPoint, cancellationToken);
         Console.WriteLine($"{message.Id} {message.Version} from {endPoint}");
-        return base.HandleHeartbeatMessageAsync(server, message, endPoint, cancellationToken);
+
+        var reply = new Heartbeat(message.Id, "1.0", string.Empty, SchemaVersion.Version2);
+        await server.SendMessageToAsync(endPoint, reply, cancellationToken);
     }
 }
 ```
 
 A heartbeat prints the client ID, version, and sender endpoint, such as `WSJT-X 2.7.0 from 127.0.0.1:54321`. A dual-mode socket can display an IPv4 sender as an IPv4-mapped IPv6 address. To use a different port, pass it after `dotnet run --` and set the same port in WSJT-X.
+
+Reuse the incoming heartbeat's client ID and sender endpoint so the reply reaches the correct client. The example sends and advertises schema 2. Set the version string to your application's version. For peer-specific status fields and commands, see the integration guide. [UDP integration guide](https://github.com/KC3PIB/WsjtxUtils/blob/main/docs/udp-integration.md)
 
 The example uses modern C# syntax. In a .NET Framework 4.8 application, the same library APIs are available from a conventional entry point. See the **Frameworks** tab on NuGet for the assets in your package version.
 
@@ -86,5 +94,3 @@ Await `StopAsync()` outside a message handler to drain accepted work. Handlers r
 - Use the sender endpoint and the client ID from an incoming message when addressing a reply. Schema negotiation and command selection are application responsibilities.
 
 [Console and GPS examples](https://github.com/KC3PIB/WsjtxUtils#run-the-examples) · [Report an issue](https://github.com/KC3PIB/WsjtxUtils/issues)
-
-[Connect a client and troubleshoot UDP](https://github.com/KC3PIB/WsjtxUtils/blob/main/docs/udp-integration.md)

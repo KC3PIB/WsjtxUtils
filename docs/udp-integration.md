@@ -30,7 +30,86 @@ If port `2237` is in use, append `-- 127.0.0.1 2238` to the listener command and
 
 Override the relevant methods on `WsjtxUdpServerBaseAsyncMessageHandler`. Call the base implementations to retain client tracking and the latest received status. Use the incoming message's client ID and remote endpoint when sending a directed reply. Choose the schema and permitted commands for that peer in your application. Handlers for distinct peers can run concurrently. Await `StopAsync()` outside a handler to drain accepted messages during shutdown.
 
-The listener decodes shared status fields automatically. Use the optional `IsJtdxPeer` predicate for known endpoints when you need peer-specific fields from ambiguous packets. For direct parsing, use the `isJtdx` overload for known senders. See the [protocol compatibility reference](udp-compatibility.md) for field availability and schema behavior.
+## Read Status from a known peer
+
+The following examples use the current 2.0 source. Check that your package version exposes the APIs shown.
+
+For a listener dedicated to a known JTDX client, replace the quickstart’s server declaration with the setup below. Keep its port variable and startup and shutdown code. [UDP server quickstart](../src/WsjtxUtils.WsjtxUdpServer/README.md#listen-and-reply-to-heartbeats)
+
+```csharp
+using var server = new WsjtxUdpServer(new StatusHandler(), IPAddress.Loopback, port);
+server.IsJtdxPeer = static _ => true;
+```
+
+Use a selector that returns `false` for a listener dedicated to WSJT-X. When the product is unknown, leave `IsJtdxPeer` unset. The decoder can still read shared fields and unambiguous WSJT-X fields. For a short packet that ends in a single `0` or `1`, check `JtdxTxFirst` and `HasSpecialOperationMode` before using either interpretation.
+
+Add this class after the top-level statements in the quickstart. It shows the signed JTDX offsets and prints peer-specific fields only when the decoder reports them.
+
+```csharp
+sealed class StatusHandler : WsjtxUdpServerBaseAsyncMessageHandler
+{
+    public override Task HandleStatusMessageAsync(
+        WsjtxUdpServer server, Status message, EndPoint endPoint,
+        CancellationToken cancellationToken = default)
+    {
+        Console.WriteLine($"{message.Id} is using {message.Mode} at {message.DialFrequencyInHz} Hz.");
+
+        if (message.JtdxRxOffsetFrequencyHz is int rxOffset &&
+            message.JtdxTxOffsetFrequencyHz is int txOffset)
+        {
+            Console.WriteLine($"JTDX offsets: RX {rxOffset} Hz, TX {txOffset} Hz.");
+        }
+
+        if (message.JtdxTxFirst is bool txFirst)
+            Console.WriteLine($"JTDX transmit-first: {txFirst}.");
+
+        if (message.HasSpecialOperationMode)
+            Console.WriteLine($"WSJT-X special operation mode: {message.SpecialOperationMode}.");
+
+        return base.HandleStatusMessageAsync(server, message, endPoint, cancellationToken);
+    }
+}
+```
+
+For direct parsing with a known peer, pass `isJtdx: true` or `isJtdx: false` to `DeserializeWsjtxMessage`. [UDP compatibility reference](udp-compatibility.md)
+
+## Send a command to the intended client
+
+Use the client ID and sender endpoint from a heartbeat you received from the intended peer. Call the appropriate method from an explicit application action. The examples use the default wire schema 2.
+
+- **WSJT-X** uses `AnnotationInfo` to assign a sort order to a callsign in the Fox-mode Hound queue.
+- **JTDX** uses `SetTxDeltaFreq` to set the transmit frequency offset in hertz.
+
+Add this class after the top-level statements if you are extending the quickstart.
+
+```csharp
+static class PeerCommands
+{
+    public static ValueTask<int> SendWsjtxAnnotationAsync(
+        WsjtxUdpServer server, EndPoint endpoint, string clientId, string callsign,
+        uint sortOrder, CancellationToken cancellationToken = default)
+    {
+        var command = new AnnotationInfo(clientId, MessageType.AnnotationInfo)
+        {
+            DXCallsign = callsign,
+            SortOrderProvided = true,
+            SortOrder = sortOrder
+        };
+
+        return server.SendMessageToAsync(endpoint, command, cancellationToken);
+    }
+
+    public static ValueTask<int> SendJtdxTxOffsetAsync(
+        WsjtxUdpServer server, EndPoint endpoint, string clientId, uint offsetHz,
+        CancellationToken cancellationToken = default)
+    {
+        var command = new SetTxDeltaFreq(clientId, offsetHz);
+        return server.SendMessageToAsync(endpoint, command, cancellationToken);
+    }
+}
+```
+
+Await the returned value to get the number of bytes sent. A local UDP receiver can verify the outgoing datagram. Use the intended radio application and its UDP request settings to verify that it applies the command.
 
 ## Troubleshoot a connection
 
