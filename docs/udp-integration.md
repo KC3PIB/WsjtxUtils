@@ -16,7 +16,9 @@ In a second terminal, run the C# replay example. It sends three fixtures from on
 dotnet run --project examples/WsjtxUdpReplay
 ```
 
-Expect three JSON objects with the client ID `WSJT-X`. The heartbeat reports version `2.4.0`, the status includes mode `FT8`, and the decode contains `W3US EA9ACR -15`. Press Ctrl+C in the listener terminal to stop it. If port 2237 is in use, pass `-- 127.0.0.1 2238` to `dotnet run` and `-- --port 2238` to the replay command.
+Expect three JSON objects with client ID `WSJT-X`. The heartbeat reports version `2.4.0`, the status includes mode `FT8`, and the decode contains `W3US EA9ACR -15`. Press Ctrl+C in the listener terminal to stop it.
+
+If port `2237` is in use, append `-- 127.0.0.1 2238` to the listener command and `-- --port 2238` to the replay command.
 
 ## Connect a live client
 
@@ -26,7 +28,7 @@ Expect three JSON objects with the client ID `WSJT-X`. The heartbeat reports ver
 
 ## Handle messages and address replies
 
-Override the relevant methods on `WsjtxUdpServerBaseAsyncMessageHandler`. Call the base implementations to retain client tracking and the latest received status. Use the incoming message's client ID and remote endpoint when sending a directed reply. Choose the schema and permitted commands for that peer in your application.
+Override the relevant methods on `WsjtxUdpServerBaseAsyncMessageHandler`. Call the base implementations to retain client tracking and the latest received status. Use the incoming message's client ID and remote endpoint when sending a directed reply. Choose the schema and permitted commands for that peer in your application. Handlers for distinct peers can run concurrently. Await `StopAsync()` outside a handler to drain accepted messages during shutdown.
 
 The listener decodes shared status fields automatically. Use the optional `IsJtdxPeer` predicate for known endpoints when you need peer-specific fields from ambiguous packets. For direct parsing, use the `isJtdx` overload for known senders. See the [protocol compatibility reference](udp-compatibility.md) for field availability and schema behavior.
 

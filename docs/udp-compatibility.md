@@ -1,6 +1,6 @@
 # WSJT-X and JTDX UDP compatibility
 
-This reference describes WsjtxUtils support against the two source revisions linked below. Tests verify the packet layouts and behavior described in the verification section. Use the [UDP integration guide](udp-integration.md) to connect and troubleshoot a live client.
+Use this reference to check supported messages and peer-specific fields. The coverage below is based on these source revisions. Use the integration guide to connect and troubleshoot a live client. [UDP integration guide](udp-integration.md)
 
 - [WSJT-X wire definitions at 967c85a](https://github.com/WSJTX/wsjtx/blob/967c85a6119110788b0df3782cf796485b2cee14/Network/NetworkMessage.hpp)
 - [JTDX wire definitions at 2a0e2be](https://github.com/jtdx-project/jtdx/blob/2a0e2bea8c66c9ca94d2ea8034cf83a68cfa40eb/NetworkMessage.hpp)
@@ -23,11 +23,13 @@ For type 51, the reviewed JTDX implementation reads a direction string followed 
 
 ## Peer selection and schema
 
+The UDP listener skips malformed datagrams and unsupported message IDs. Applications calling `DeserializeWsjtxMessage` directly should handle its documented decoding exceptions.
+
 The default decoder reads shared status fields and unambiguous WSJT-X extensions. A lone trailing byte of `0` or `1` can mean either a WSJT-X special operation mode or a JTDX transmit-first flag. In that case, `HasSpecialOperationMode` is false and `JtdxTxFirst` is null. Check `HasSpecialOperationMode` before treating the default `SpecialOperationMode.NONE` as a reported value.
 
 When the sender is known, configure `WsjtxUdpServer.IsJtdxPeer` before starting the server or pass `isJtdx` to `DeserializeWsjtxMessage`. Use `true` for JTDX to expose signed offsets and the transmit-first flag, or `false` for WSJT-X to decode its operation mode in a short packet.
 
-For QSOLogged, optional fields depend on the peer and build. Recent WSJT-X packets can include satellite name, satellite mode, and receive frequency. Read each optional field only when it has a value.
+For QSOLogged, optional fields depend on the peer and build. WSJT-X packets from the reviewed revision can include satellite name, satellite mode, and receive frequency. Read each optional field only when it has a value.
 
 Outgoing messages default to schema 2. The heartbeat exposes the peer's advertised maximum, which is separate from the datagram's schema. WsjtxUtils leaves heartbeat replies, schema negotiation, and command selection to the application. Address replies to the incoming client ID and sender endpoint.
 
