@@ -47,7 +47,7 @@ WSJT-X sends RX and TX offsets as unsigned 32-bit values in hertz. Read them fro
 
 For a listener dedicated to JTDX, change the selector to `static _ => true`. The library reads JTDX’s offset fields as unsigned values through the same properties used for WSJT-X. A JTDX wire value with the high bit set appears as a large unsigned value. Check `JtdxTxFirst` for the transmit-first flag.
 
-When the sender’s application is unknown, leave `IsJtdxPeer` unset. The decoder still reads shared fields and unambiguous WSJT-X extensions. If a short Status packet ends with a single `0` or `1`, the decoder leaves both interpretations of that final byte unset.
+For mixed clients, use a selector only when your application knows which product is at each endpoint. Leave `IsJtdxPeer` unset when the sender’s application is unknown. The decoder still reads shared fields and unambiguous WSJT-X extensions. If a short Status packet ends with a single `0` or `1`, the decoder leaves both interpretations of that final byte unset.
 
 Add this class after the top-level statements in the quickstart. It prints the offsets for either peer and checks optional fields before displaying them.
 
@@ -120,5 +120,5 @@ Await the returned value to get the number of bytes sent. A local UDP receiver c
 | --- | --- |
 | Listener fails at startup | Check the configured bind address and whether another application is using the port. |
 | Replay works, live client is silent | Compare the configured destination and port. For LAN use, check the receiving host's firewall. For multicast, check the group and interface on both hosts. |
-| Heartbeats arrive, status fields look wrong | Verify whether the sender is JTDX and whether its endpoint matches the `IsJtdxPeer` predicate. |
+| Heartbeats arrive, status fields look wrong | Check the sender’s application and the `IsJtdxPeer` result. Both clients use the same unsigned offset properties. |
 | A reply has no effect | Check the destination endpoint, client ID, schema, and the radio application's settings for accepting UDP requests. |
