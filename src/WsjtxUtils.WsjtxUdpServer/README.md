@@ -63,12 +63,12 @@ For example, pass `new WsjtxUdpReceiveOptions(dispatchQueueCapacity: 1024, maxCo
 
 `server.SocketReceiveBufferSize` reports the effective OS buffer. The OS may cap the request. If it rejects the request, the server keeps the existing buffer and logs a warning. The dispatch capacity applies across all clients. With one worker, handlers run in receive order. With several workers, each sender endpoint and client ID is processed in receive order while distinct clients can run concurrently. The base handler awaits its client lifecycle callbacks. Handlers and callbacks shared across clients must support concurrent use. The receive loop waits for space when the queue fills and logs the first saturation for each run. UDP can still lose packets before the server reads them.
 
-Await `StopAsync()` outside message handlers to drain accepted messages. Handlers receive the shutdown token and may cancel their work. The [local receive baseline](https://github.com/KC3PIB/WsjtxUtils/blob/development/docs/udp-receive-baseline.md) describes how to measure loss and latency for your workload.
+Await `StopAsync()` outside message handlers to drain accepted messages. Handlers receive the shutdown token and may cancel their work. If the receive loop stops after an unexpected failure, `StopAsync()` propagates that failure. The [local receive baseline](https://github.com/KC3PIB/WsjtxUtils/blob/development/docs/udp-receive-baseline.md) describes how to measure loss and latency for your workload.
 
 ## Multicast and client tracking
 
 - To listen on multicast, pass the group address to the server constructor and configure WSJT-X to send to the same group and port.
-- The base handler tracks clients by ID and stores their last received status. The first tracked endpoint owns an ID until it closes or expires. Messages from other endpoints with that ID cannot refresh or close the record. It checks for idle clients as messages arrive. The default expiry threshold is five minutes.
+- The base handler tracks clients by ID and stores their last received status. The first tracked endpoint owns an ID until it closes or expires. Messages from other endpoints with that ID cannot refresh or close the record. It checks for idle clients as messages arrive, at most once per second for positive expiry thresholds. Treat the exposed client records as read-only while the server runs. The default expiry threshold is five minutes.
 - The server reads WSJT-X and JTDX heartbeats and shared status fields automatically. Set `IsJtdxPeer` for known endpoints if you need JTDX signed offsets or the transmit-first flag.
 - Use the sender endpoint and the client ID from an incoming message when addressing a reply. Schema negotiation and command selection are application responsibilities.
 
