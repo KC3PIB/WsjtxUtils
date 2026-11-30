@@ -2,6 +2,9 @@ name: Validate NuGet candidate
 
 on:
   workflow_call:
+    outputs:
+      artifact:
+        value: ${{ jobs.validate.outputs.artifact }}
     inputs:
       channel:
         type: string
@@ -15,6 +18,8 @@ jobs:
     name: Validate packaged libraries
     runs-on: windows-2025
     timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
@@ -52,6 +57,7 @@ jobs:
           retention-days: 14
 
       - name: Upload validated candidate
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget-${{ inputs.channel }}-candidate-${{ github.run_id }}-${{ github.run_attempt }}
