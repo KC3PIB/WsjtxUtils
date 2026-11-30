@@ -390,7 +390,6 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
 
             Thread.Sleep(500); // allow processing
 
-            // Verify handler methods were invoked
             mockHandler.Verify();
         }
 

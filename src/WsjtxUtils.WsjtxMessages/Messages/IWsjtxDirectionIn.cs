@@ -9,9 +9,9 @@
     public interface IWsjtxDirectionIn
     {
         /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
+        /// Serializes the message to the destination buffer.
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">The writer positioned where the message will be serialized.</param>
         void WriteMessage(WsjtxMessageWriter writer);
     }
 }

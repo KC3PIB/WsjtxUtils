@@ -27,55 +27,53 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Checks for the expected magic number 0xadbccbda in the first four bytes
+        /// Checks the datagram’s leading magic number.
         /// </summary>
-        /// <param name="data"></param>
-        /// <returns></returns>
+        /// <param name="data">The datagram bytes. At least four bytes must be available.</param>
+        /// <returns>Whether the first four bytes match the WSJT-X magic number.</returns>
         private static bool StartsWithMagicNumber(ReadOnlySpan<byte> data)
         {
             return BinaryPrimitives.ReadUInt32BigEndian(data) == WsjtxConstants.MagicNumber;
         }
 
         /// <summary>
-        /// Is message data still available in the buffer
+        /// Checks whether bytes remain unread.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>Whether the buffer contains bytes after the current position.</returns>
         public bool IsDataAvailable()
         {
             return Position < BufferLength;
         }
 
         /// <summary>
-        /// Peek at the message type keeping original position
+        /// Reads the message type from the header and restores the reader position.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The message type from the datagram header.</returns>
         public MessageType PeekMessageType()
         {
-            // store the original position and move to messagetype offset
             var originalPosition = Position;
             Position = WsjtxConstants.MessageTypePosition;
 
             var messageType = ReadMessageType();
 
-            // restore the original position
             Position = originalPosition;
 
             return messageType;
         }
 
         /// <summary>
-        /// Read a single byte from the buffer
+        /// Reads a single byte.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The byte at the current position.</returns>
         public byte ReadByte()
         {
             return buffer.Span[Position++];
         }
 
         /// <summary>
-        /// Read a boolean value from the buffer
+        /// Reads a Boolean value encoded as one byte.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>Whether the encoded byte equals the protocol’s true value.</returns>
         public bool ReadBool()
         {
             return buffer.Span[Position++] == WsjtxConstants.TrueValue;
@@ -102,9 +100,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read an Int32 from the buffer
+        /// Reads a signed 32-bit integer in big-endian order.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The decoded signed 32-bit integer.</returns>
         public int ReadInt32()
         {
             int result = BinaryPrimitives.ReadInt32BigEndian(buffer.Span.Slice(Position, 4));
@@ -123,9 +121,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read an Int64 from the buffer
+        /// Reads a signed 64-bit integer in big-endian order.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The decoded signed 64-bit integer.</returns>
         public long ReadInt64()
         {
             long result = BinaryPrimitives.ReadInt64BigEndian(buffer.Span.Slice(Position, 8));
@@ -144,18 +142,18 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read a double from the buffer
+        /// Reads a double-precision value in big-endian order.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The decoded IEEE 754 double-precision value.</returns>
         public double ReadDouble()
         {
             return BitConverter.Int64BitsToDouble(ReadInt64());
         }
 
         /// <summary>
-        /// Read a string from the buffer
+        /// Reads a length-prefixed UTF-8 string.
         /// </summary>
-        /// <remarks>For simplicity, this method will return <see cref="String.Empty"/> for null values</remarks>
+        /// <remarks>An empty or null wire value is returned as <see cref="string.Empty"/>.</remarks>
         /// <exception cref="InsufficientMemoryException">The string extends past the datagram or its backing memory is unavailable as an array.</exception>
         /// <returns>The decoded UTF-8 string.</returns>
         public string ReadString()
@@ -179,38 +177,38 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read the schema version
+        /// Reads the wire schema version.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The encoded schema version.</returns>
         public SchemaVersion ReadSchemaVersion()
         {
             return (SchemaVersion)ReadUInt32();
         }
 
         /// <summary>
-        /// Read the message type
+        /// Reads the encoded message type.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The encoded message type.</returns>
         public MessageType ReadMessageType()
         {
             return (MessageType)ReadUInt32();
         }
 
         /// <summary>
-        /// Read the special operation mode
+        /// Reads the one-byte special operation mode.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The encoded special operation mode.</returns>
         public SpecialOperationMode ReadSpecialOperationMode()
         {
             return (SpecialOperationMode)ReadByte();
         }
 
         /// <summary>
-        /// Read the bytes from the backing stream and convert into the enum of type T
+        /// Reads an enumeration with a byte or unsigned 32-bit underlying type.
         /// </summary>
         /// <typeparam name="T">Type of enumeration</typeparam>
         /// <exception cref="NotImplementedException">Exception thrown if the underlying type is not implemented</exception>
-        /// <returns></returns>
+        /// <returns>The enumeration value represented by the encoded integer.</returns>
         public T ReadEnum<T>() where T : Enum
         {
             var enumType = typeof(T);
@@ -229,9 +227,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read a QT Date value
+        /// Reads a Qt date encoded as a Julian day number.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The calendar date at midnight.</returns>
         public DateTime ReadQDate()
         {
             // Dates are stored internally as a Julian Day number, an integer count of every day in a contiguous range,
@@ -240,10 +238,10 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Read a QT Date time value
+        /// Reads the Qt date, time, and time-specifier fields.
         /// </summary>
         /// <exception cref="NotImplementedException">Exception thrown if the <see cref="Timespec"/> is <see cref="Timespec.TimeZone"/> or unknown</exception>
-        /// <returns></returns>
+        /// <returns>The decoded timestamp with the corresponding <see cref="DateTimeKind"/>.</returns>
         public DateTime ReadQDateTime()
         {
             var result = ReadQDate();

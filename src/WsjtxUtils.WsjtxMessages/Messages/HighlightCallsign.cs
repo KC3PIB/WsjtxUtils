@@ -36,11 +36,11 @@ public class HighlightCallsign : WsjtxMessage, IWsjtxDirectionIn
     /// <summary>
     ///     Constructs a WSJT-X HighlightCallsign message
     /// </summary>
-    /// <param name="id"></param>
-    /// <param name="callsign"></param>
-    /// <param name="backgroundColor"></param>
-    /// <param name="foregroundColor"></param>
-    /// <param name="highlightLast"></param>
+    /// <param name="id">The client identifier used to correlate protocol messages.</param>
+    /// <param name="callsign">The callsign to highlight in decoded messages.</param>
+    /// <param name="backgroundColor">The background color for the highlight.</param>
+    /// <param name="foregroundColor">The text color for the highlight.</param>
+    /// <param name="highlightLast">Whether to highlight only the most recent decode period.</param>
     public HighlightCallsign(string id, string callsign, Color backgroundColor, Color foregroundColor,
         bool highlightLast = false) : this(id, callsign, QColor.FromSystemDrawingColor(backgroundColor),
         QColor.FromSystemDrawingColor(foregroundColor), highlightLast)
@@ -50,11 +50,11 @@ public class HighlightCallsign : WsjtxMessage, IWsjtxDirectionIn
     /// <summary>
     ///     Constructs a WSJT-X HighlightCallsign message
     /// </summary>
-    /// <param name="id"></param>
-    /// <param name="callsign"></param>
-    /// <param name="backgroundColor"></param>
-    /// <param name="foregroundColor"></param>
-    /// <param name="highlightLast"></param>
+    /// <param name="id">The client identifier used to correlate protocol messages.</param>
+    /// <param name="callsign">The callsign to highlight in decoded messages.</param>
+    /// <param name="backgroundColor">The background color for the highlight.</param>
+    /// <param name="foregroundColor">The text color for the highlight.</param>
+    /// <param name="highlightLast">Whether to highlight only the most recent decode period.</param>
     public HighlightCallsign(string id, string callsign, QColor backgroundColor, QColor foregroundColor,
         bool highlightLast = false) : base(id, MessageType.HighlightCallsign)
     {
@@ -86,10 +86,8 @@ public class HighlightCallsign : WsjtxMessage, IWsjtxDirectionIn
 
     #region IWsjtxDirectionIn
 
-    /// <summary>
-    ///     Using the <see cref="WsjtxMessageWriter" />, serialize the message to raw bytes
-    /// </summary>
-    /// <param name="messageWriter"></param>
+    /// <inheritdoc/>
+    /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
     public override void WriteMessage(WsjtxMessageWriter messageWriter)
     {
         base.WriteMessage(messageWriter);

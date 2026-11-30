@@ -22,16 +22,14 @@
         /// <summary>
         /// Constructs a WSJT-X Replay message
         /// </summary>
-        /// <param name="id"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
         public Replay(string id) : base(id, MessageType.Replay)
         {
         }
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

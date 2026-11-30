@@ -45,115 +45,66 @@ namespace WsjtxUtils.WsjtxUdpServer
         public virtual int ConnectedClientExpiryInSeconds { get; set; } = 300; // default 5 mins
 
         #region Message Handlers
-        /// <summary>
-        /// Handle WSJT-X <see cref="Heartbeat"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation refreshes client tracking.</remarks>
         public virtual Task HandleHeartbeatMessageAsync(WsjtxUdpServer server, Heartbeat message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint);
             return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Handle WSJT-X <see cref="Status"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation refreshes the client record and stores the received status.</remarks>
         public virtual Task HandleStatusMessageAsync(WsjtxUdpServer server, Status message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint, message);
             return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Handle WSJT-X <see cref="Decode"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation refreshes client tracking.</remarks>
         public virtual Task HandleDecodeMessageAsync(WsjtxUdpServer server, Decode message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint);
             return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Handle WSJT-X <see cref="Clear"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation refreshes client tracking.</remarks>
         public virtual Task HandleClearMessageAsync(WsjtxUdpServer server, Clear message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint);
             return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Handle WSJT-X <see cref="QsoLogged"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation refreshes client tracking.</remarks>
         public virtual Task HandleQsoLoggedMessageAsync(WsjtxUdpServer server, QsoLogged message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint);
             return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Handle WSJT-X <see cref="Close"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation removes the client and invokes the close callback if the client was tracked.</remarks>
         public virtual Task HandleClosedMessageAsync(WsjtxUdpServer server, Close message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
-            // remove the client and fire the closed event
             if (ConnectedClients.TryRemove(message.Id, out WsjtxConnectedClient? target))
                 ClientClosedCallback?.Invoke(target);
 
             return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Handle WSJT-X <see cref="WSPRDecode"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation refreshes client tracking.</remarks>
         public virtual Task HandleWSPRDecodeMessageAsync(WsjtxUdpServer server, WSPRDecode message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint);
             return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Handle WSJT-X <see cref="LoggedAdif"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
+        /// <remarks>The default implementation refreshes client tracking.</remarks>
         public virtual Task HandleLoggedAdifMessageAsync(WsjtxUdpServer server, LoggedAdif message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint);
@@ -161,13 +112,13 @@ namespace WsjtxUtils.WsjtxUdpServer
         }
 
         /// <summary>
-        /// Handle WSJT-X <see cref="AnnotationInfo"/> messages
+        /// Refreshes client tracking after an annotation message.
         /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <param name="server">The UDP server that received the message.</param>
+        /// <param name="message">The decoded message received from the client.</param>
+        /// <param name="endPoint">The sender’s UDP endpoint.</param>
+        /// <param name="cancellationToken">The token that signals cancellation of message handling.</param>
+        /// <returns>A task that represents message handling.</returns>
         public virtual Task HandleAnnotationInfoMessageAsync(WsjtxUdpServer server, AnnotationInfo message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
             AddUpdateOrExpireClient(message.Id, endPoint);
@@ -179,9 +130,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Adds or updates a client to the list of communicating clients
         /// </summary>
-        /// <param name="clientId"></param>
-        /// <param name="endpoint"></param>
-        /// <param name="status"></param>
+        /// <param name="clientId">The identifier carried in the client’s UDP messages.</param>
+        /// <param name="endpoint">The client’s UDP endpoint.</param>
+        /// <param name="status">The client’s latest status, when available.</param>
         private void AddUpdateOrExpireClient(string clientId, EndPoint endpoint, Status? status = null)
         {
             var clients = ConnectedClients;

@@ -23,7 +23,7 @@
         /// <summary>
         /// Constructs a WSJT-X Configure message
         /// </summary>
-        /// <param name="id"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
         public Configure(string id) : base(id, MessageType.Configure)
         {
             Mode = string.Empty;
@@ -94,10 +94,8 @@
         public bool GenerateMessages { get; set; }
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

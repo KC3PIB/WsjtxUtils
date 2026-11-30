@@ -95,10 +95,8 @@ namespace WsjtxUtils.WsjtxUdpServer
         public WsjtxUdpServer(IWsjtxUdpMessageHandler wsjtxUdpMessageHandler, IPAddress address, int port = 2237,
             int datagramBufferSize = DefaultMtu, ILogger<WsjtxUdpServer>? logger = null)
         {
-            // set the message handling object
             _messageHandler = wsjtxUdpMessageHandler;
 
-            // size of the buffers to allocate for reading/writing
             _datagramBufferSize = datagramBufferSize;
 
             _logger = logger ?? NullLogger<WsjtxUdpServer>.Instance;
@@ -228,9 +226,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Send a WSJT-X message to the specified endpoint
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="remoteEndpoint"></param>
-        /// <param name="message"></param>
+        /// <typeparam name="T">The type of message accepted by a WSJT-X client.</typeparam>
+        /// <param name="remoteEndpoint">The destination UDP endpoint.</param>
+        /// <param name="message">The message to serialize and send to the client.</param>
         /// <returns>The number of bytes sent</returns>
         public int SendMessageTo<T>(EndPoint remoteEndpoint, T message) where T : WsjtxMessage, IWsjtxDirectionIn
         {
@@ -253,9 +251,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Send a WSJT-X message to the specified endpoint
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="remoteEndpoint"></param>
-        /// <param name="message"></param>
+        /// <typeparam name="T">The type of message accepted by a WSJT-X client.</typeparam>
+        /// <param name="remoteEndpoint">The destination UDP endpoint.</param>
+        /// <param name="message">The message to serialize and send to the client.</param>
         /// <param name="cancellationToken">A token that cancels the send. On .NET Framework 4.8 it is checked before submitting the send.</param>
         /// <returns>The number of bytes sent.</returns>
         public async ValueTask<int> SendMessageToAsync<T>(EndPoint remoteEndpoint, T message,
@@ -351,7 +349,6 @@ namespace WsjtxUtils.WsjtxUdpServer
 
             while (!IsDisposed && !cancellationToken.IsCancellationRequested)
             {
-                // wait for and read the next datagram into the buffer
                 try
                 {
 #if NETFRAMEWORK
@@ -365,7 +362,6 @@ namespace WsjtxUtils.WsjtxUdpServer
                     if (IsDisposed || cancellationToken.IsCancellationRequested)
                         break;
 
-                    // check that we actually read some data
                     if (result.ReceivedBytes <= 0)
                     {
                         _logger?.LogWarning("No data was read from socket for endpoint {RemoteEndpoint}, skipping.",
@@ -373,7 +369,6 @@ namespace WsjtxUtils.WsjtxUdpServer
                         continue;
                     }
 
-                    // extract the framed packet based on the number of bytes that were read
                     var frame = datagramBuffer.AsMemory(0, result.ReceivedBytes);
                     var peerSelector = IsJtdxPeer;
                     var message = peerSelector is null
@@ -386,7 +381,6 @@ namespace WsjtxUtils.WsjtxUdpServer
                         continue;
                     }
 
-                    // get the correct handler for the given message type
                     var messageHandlingTask = message.MessageType switch
                     {
                         MessageType.Clear => _messageHandler.HandleClearMessageAsync(this, (Clear)message,
@@ -472,10 +466,10 @@ namespace WsjtxUtils.WsjtxUdpServer
         #region Static Methods
 
         /// <summary>
-        /// Determine if the address is a multicast group
+        /// Checks whether an IP address is multicast.
         /// </summary>
-        /// <param name="address"></param>
-        /// <returns></returns>
+        /// <param name="address">The IP address to examine.</param>
+        /// <returns>Whether the address belongs to an IPv4 or IPv6 multicast range.</returns>
         public static bool IsAddressMulticast(IPAddress address)
         {
             if (address.IsIPv6Multicast)

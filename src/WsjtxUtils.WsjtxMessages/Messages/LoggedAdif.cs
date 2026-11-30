@@ -29,10 +29,8 @@
         public string AdifText { get; set; }
 
         #region IWsjtxDirectionOut
-        /// <summary>
-        ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
-        /// </summary>
-        /// <param name="messageReader"></param>
+        /// <inheritdoc/>
+        /// <param name="messageReader">The reader positioned at the start of the datagram.</param>
         public override void ReadMessage(WsjtxMessageReader messageReader)
         {
             base.ReadMessage(messageReader);
