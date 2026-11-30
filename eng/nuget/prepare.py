@@ -114,7 +114,7 @@ def smoke_test(feed, version, windows):
         replay_project = "examples/WsjtxUdpReplay/WsjtxUdpReplay.csproj"
         run("dotnet", "build", replay_project, "-c", "Release", "-warnaserror")
         example = "WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole"
-        binary = ROOT / "src" / example / "bin/Release/net11.0" / f"{example}.dll"
+        binary = ROOT / "examples" / example / "bin/Release/net11.0" / f"{example}.dll"
         check_listener(["dotnet", str(binary), "127.0.0.1"],
                        ('"Version": "2.4.0"', '"Mode": "FT8"', '"Message": "W3US EA9ACR -15"'),
                        workspace / "json-console.log",

@@ -34,7 +34,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS\WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS.csproj" />
-    <ProjectReference Include="..\WsjtxUtils.WsjtxUdpServer\WsjtxUtils.WsjtxUdpServer.csproj" />
+    <ProjectReference Include="..\..\src\WsjtxUtils.WsjtxUdpServer\WsjtxUtils.WsjtxUdpServer.csproj" />
   </ItemGroup>
 
 </Project>
