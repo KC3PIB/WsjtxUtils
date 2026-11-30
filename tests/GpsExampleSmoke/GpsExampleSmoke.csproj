@@ -7,6 +7,6 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS.csproj" />
+    <ProjectReference Include="../../examples/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS.csproj" />
   </ItemGroup>
 </Project>

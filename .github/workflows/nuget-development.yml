@@ -8,10 +8,9 @@ on:
     paths:
       - '.github/workflows/nuget-*.yml'
       - 'eng/nuget/**'
-      - 'examples/WsjtxUdpReplay/**'
+      - 'examples/**'
       - 'src/**/*.csproj'
       - 'src/**/README.md'
-      - 'src/WsjtxUtils.WsjtxUdpServer.Example.*/**'
       - 'src/**/CompatibilitySuppressions.xml'
       - 'tests/PackageSmoke/**'
       - 'tests/GpsExampleSmoke/**'

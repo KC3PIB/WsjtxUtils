@@ -7,7 +7,7 @@ Use [WsjtxUtils.WsjtxUdpServer](../src/WsjtxUtils.WsjtxUdpServer/README.md) if y
 From the repository root, start the JSON console example with the SDK specified in `global.json`.
 
 ```sh
-dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0
+dotnet run --project examples/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0
 ```
 
 In a second terminal, run the C# replay example. It sends three fixtures from one UDP socket.

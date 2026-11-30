@@ -22,13 +22,13 @@ Run these commands from the repository root with the SDK selected by `global.jso
 In WSJT-X, set the UDP server to `127.0.0.1` and port `2237`. Run the example and press Ctrl+C to stop it.
 
 ```sh
-dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0
+dotnet run --project examples/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0
 ```
 
 To listen on a multicast group, pass the group and port after `--` and configure WSJT-X to use the same values.
 
 ```sh
-dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0 -- 239.1.1.1 2237
+dotnet run --project examples/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f net11.0 -- 239.1.1.1 2237
 ```
 
 ### Update the WSJT-X grid locator from GPS
@@ -36,7 +36,7 @@ dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole -f
 Connect a serial GPS device that outputs active NMEA GLL sentences (latitude and longitude). Find its serial device name (such as `COM3` on Windows or `/dev/cu.usbserial-*` on macOS) and confirm the baud rate configured on the receiver. Enable AutoGrid under Station Details in WSJT-X so it can accept location updates. The example defaults to `COM3`, 9600 baud, and UDP endpoint `127.0.0.1:2237`. Pass the serial port, baud rate, address, and port to override those defaults.
 
 ```sh
-dotnet run --project src/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS -f net11.0 -- COM29 9600 127.0.0.1 2237
+dotnet run --project examples/WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS -f net11.0 -- COM29 9600 127.0.0.1 2237
 ```
 
 ## Build and test
