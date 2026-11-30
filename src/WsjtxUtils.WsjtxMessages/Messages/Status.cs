@@ -124,6 +124,11 @@
         public SpecialOperationMode SpecialOperationMode { get; set; }
 
         /// <summary>
+        /// Indicates whether the datagram provided an unambiguous WSJT-X special operation mode.
+        /// </summary>
+        public bool HasSpecialOperationMode { get; private set; }
+
+        /// <summary>
         /// Frequency tolerance range over which decoding is attempted, centered on the Rx frequency.
         /// </summary>
         /// <remarks>
@@ -166,12 +171,12 @@
 
         #region IWsjtxDirectionOut
         /// <summary>
-        /// Reads the status using the WSJT-X payload layout.
+        /// Reads the shared status fields and any unambiguous WSJT-X extensions.
         /// </summary>
         /// <param name="reader">The reader positioned at the start of the datagram.</param>
-        public override void ReadMessage(WsjtxMessageReader reader) => ReadMessage(reader, false);
+        public override void ReadMessage(WsjtxMessageReader reader) => ReadMessage(reader, null);
 
-        internal void ReadMessage(WsjtxMessageReader reader, bool isJtdx)
+        internal void ReadMessage(WsjtxMessageReader reader, bool? isJtdx)
         {
             base.ReadMessage(reader);
 
@@ -193,16 +198,17 @@
             FastMode = reader.ReadBool();
             // A short WSJT-X status and a JTDX status can have identical wire layouts.
             // Use the caller's peer information to interpret the final byte.
-            JtdxRxOffsetFrequencyHz = isJtdx ? unchecked((int)RXOffsetFrequencyHz) : null;
-            JtdxTxOffsetFrequencyHz = isJtdx ? unchecked((int)TXOffsetFrequencyHz) : null;
+            JtdxRxOffsetFrequencyHz = isJtdx == true ? unchecked((int)RXOffsetFrequencyHz) : null;
+            JtdxTxOffsetFrequencyHz = isJtdx == true ? unchecked((int)TXOffsetFrequencyHz) : null;
             JtdxTxFirst = null;
             SpecialOperationMode = SpecialOperationMode.NONE;
+            HasSpecialOperationMode = false;
             FrequencyTolerance = uint.MaxValue;
             TRPeriod = uint.MaxValue;
             ConfigurationName = string.Empty;
             TXMessage = string.Empty;
 
-            if (isJtdx)
+            if (isJtdx == true)
             {
                 if (reader.IsDataAvailable())
                     JtdxTxFirst = reader.ReadBool();
@@ -211,7 +217,15 @@
             }
 
             if (reader.IsDataAvailable())
-                SpecialOperationMode = reader.ReadSpecialOperationMode();
+            {
+                var mode = reader.ReadSpecialOperationMode();
+                // A lone 0 or 1 can also be the JTDX transmit-first flag.
+                if (isJtdx is null && !reader.IsDataAvailable() && (byte)mode <= 1)
+                    return;
+
+                SpecialOperationMode = mode;
+                HasSpecialOperationMode = true;
+            }
             if (reader.IsDataAvailable())
                 FrequencyTolerance = reader.ReadUInt32();
             if (reader.IsDataAvailable())

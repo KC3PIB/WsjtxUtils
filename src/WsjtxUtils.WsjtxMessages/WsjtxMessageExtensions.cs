@@ -42,14 +42,14 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Deserializes a datagram using the WSJT-X status layout.
+        /// Deserializes a datagram without assuming a peer type for status messages.
         /// </summary>
         /// <param name="source">The complete UDP datagram.</param>
         /// <returns>The decoded message.</returns>
         /// <exception cref="ArgumentException">The datagram header is invalid or the message type is unknown.</exception>
         /// <exception cref="NotImplementedException">The message type is a server-to-client command.</exception>
         public static WsjtxMessage? DeserializeWsjtxMessage(this Memory<byte> source) =>
-            DeserializeWsjtxMessage(source, false);
+            DeserializeWsjtxMessage(source, null);
 
         /// <summary>
         /// Deserializes a datagram using the status layout of a known peer.
@@ -60,6 +60,9 @@ namespace WsjtxUtils.WsjtxMessages
         /// <exception cref="ArgumentException">The datagram header is invalid or the message type is unknown.</exception>
         /// <exception cref="NotImplementedException">The message type is a server-to-client command.</exception>
         public static WsjtxMessage? DeserializeWsjtxMessage(this Memory<byte> source, bool isJtdx)
+            => DeserializeWsjtxMessage(source, (bool?)isJtdx);
+
+        private static WsjtxMessage? DeserializeWsjtxMessage(Memory<byte> source, bool? isJtdx)
         {
             var reader = new WsjtxMessageReader(source);
             MessageType messageType = reader.PeekMessageType();
@@ -72,7 +75,7 @@ namespace WsjtxUtils.WsjtxMessages
                 throw new NotImplementedException(
                     $"The message type {messageType} does not implement IWsjtxDirectionOut");
 
-            if (isJtdx && result is Status status)
+            if (isJtdx.HasValue && result is Status status)
                 status.ReadMessage(reader, isJtdx);
             else
                 result.ReadMessage(reader);
