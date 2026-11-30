@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Net;
-using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using WsjtxUtils.WsjtxUdpServer;
 using WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole;
@@ -30,8 +30,6 @@ using var loggerFactory = LoggerFactory.Create(builder =>
 ILogger<WsjtxUdpServer> logger =
     loggerFactory.CreateLogger<WsjtxUdpServer>();
 
-// create token source and setup the message handler
-CancellationTokenSource cancellationTokenSource = GenerateCancellationTokenSource();
 IWsjtxUdpMessageHandler messageHandler = new WriteMessageToConsoleAsJsonHandler();
 
 // setup and start the WSJT-X UDP server
@@ -43,26 +41,23 @@ using var server = new WsjtxUdpServer(
     WsjtxUdpServer.DefaultMtu,
     logger
 );
-server.Start(cancellationTokenSource);
-
-// Wait for Ctrl+C before stopping the server.
-while (!cancellationTokenSource.IsCancellationRequested) { }
-
-// stop the WSJT-X UDP server 
-Console.WriteLine("Stopping the UDP server.");
-server.Stop();
-Console.WriteLine("Exiting...");
-
-
-// Cancel the token source on Ctrl+C so the application can shut down.
-static CancellationTokenSource GenerateCancellationTokenSource()
+var shutdown = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+Console.CancelKeyPress += OnCancelKeyPress;
+try
 {
-    var cancellationTokenSource = new CancellationTokenSource();
-    Console.CancelKeyPress += (s, e) =>
-    {
-        Console.WriteLine("Canceling...");
-        cancellationTokenSource.Cancel();
-        e.Cancel = true;
-    };
-    return cancellationTokenSource;
+    server.Start();
+    await shutdown.Task;
+    Console.WriteLine("Stopping the UDP server.");
+    server.Stop();
+    Console.WriteLine("Exiting...");
+}
+finally
+{
+    Console.CancelKeyPress -= OnCancelKeyPress;
+}
+
+void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs args)
+{
+    args.Cancel = true;
+    shutdown.TrySetResult(true);
 }

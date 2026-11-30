@@ -11,6 +11,8 @@ import tempfile
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+from quickstarts import check_listener, test_quickstarts
+
 
 ROOT = Path(__file__).resolve().parents[2]
 MESSAGES = "WsjtxUtils.WsjtxMessages"
@@ -108,6 +110,15 @@ def smoke_test(feed, version, windows):
         if windows:
             run(str(ROOT / "tests/PackageSmoke/bin/Release/net48/PackageSmoke.exe"))
         run("dotnet", "tests/PackageSmoke/bin/Release/net11.0/PackageSmoke.dll")
+        test_quickstarts(feed, version, workspace, config, env, windows)
+        replay_project = "examples/WsjtxUdpReplay/WsjtxUdpReplay.csproj"
+        run("dotnet", "build", replay_project, "-c", "Release", "-warnaserror")
+        example = "WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole"
+        binary = ROOT / "examples" / example / "bin/Release/net11.0" / f"{example}.dll"
+        check_listener(["dotnet", str(binary), "127.0.0.1"],
+                       ('"Version": "2.4.0"', '"Mode": "FT8"', '"Message": "W3US EA9ACR -15"'),
+                       workspace / "json-console.log",
+                       replay=["dotnet", "run", "--project", str(ROOT / replay_project), "-c", "Release", "--no-build", "--"])
 
 
 def main():
@@ -155,6 +166,9 @@ def main():
                     raise ValueError(f"Symbol package does not contain {name}.")
 
     smoke_test(feed, version, windows=os.name == "nt")
+    gps_smoke = "tests/GpsExampleSmoke/GpsExampleSmoke.csproj"
+    run("dotnet", "build", gps_smoke, "-c", "Release", *properties, "-warnaserror")
+    run("dotnet", "tests/GpsExampleSmoke/bin/Release/net11.0/GpsExampleSmoke.dll")
     manifest = {
         "channel": options.channel,
         "ref": ref,

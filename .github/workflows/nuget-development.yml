@@ -8,9 +8,12 @@ on:
     paths:
       - '.github/workflows/nuget-*.yml'
       - 'eng/nuget/**'
+      - 'examples/**'
       - 'src/**/*.csproj'
+      - 'src/**/README.md'
       - 'src/**/CompatibilitySuppressions.xml'
       - 'tests/PackageSmoke/**'
+      - 'tests/GpsExampleSmoke/**'
       - 'global.json'
 
 permissions:
@@ -21,3 +24,41 @@ jobs:
     uses: ./.github/workflows/nuget-candidate.yml
     with:
       channel: development
+
+  publish:
+    name: Publish development packages to NuGet.org
+    needs: candidate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development' && vars.NUGET_PUBLISH_DEVELOPMENT == 'true'
+    environment: nuget-development
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - name: Require a validated artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.candidate.outputs.artifact }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
+
+      - name: Download validated candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.artifact }}
+          path: candidate
+
+      - name: Install publishing SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+          skip-lts-prepass: true
+
+      - name: Request a short-lived NuGet API key
+        id: nuget
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Publish validated packages and symbols
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push 'candidate/packages/*.nupkg' --source https://api.nuget.org/v3/index.json --skip-duplicate
