@@ -31,7 +31,7 @@ For a UDP receive buffer, use the actual number of bytes received in place of `b
 
 ## Extract contact details from a decode
 
-Run this example with the included FT8 datagram, or pass the bytes received from your own UDP socket to `PrintContact`. With a `Decode` message, the QSO parser can extract callsigns, a grid locator, a report, and the exchange stage when those details are present. It supports FST4, FT4, FT8, MSK144, and Q65. Check the mode first if your application receives decodes from other modes.
+Run this example with the included FT8 datagram, or pass the bytes received from your own UDP socket to `PrintContact`. With a `Decode` message, the QSO parser can extract callsigns, a grid locator, a report, and the exchange stage when those details are present. It supports FST4, FT4, FT8, JT4, JT9, JT65, MSK144, and Q65. Check the mode first if your application receives decodes from other modes.
 
 ```csharp
 using System;

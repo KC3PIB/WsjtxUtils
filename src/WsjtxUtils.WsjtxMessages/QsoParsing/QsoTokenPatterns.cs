@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System;
+using System.Text.RegularExpressions;
 
 namespace WsjtxUtils.WsjtxMessages.QsoParsing
 {
@@ -56,5 +57,14 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
         /// </summary>
         internal static readonly Regex PrioriRegex = new Regex(@"^(a[1-7])$", RegexOptions.Compiled);
 
+        // Span-based regex matching avoids allocating a string on newer targets.
+        internal static bool IsMatch(Regex regex, ReadOnlySpan<char> text)
+        {
+#if NET7_0_OR_GREATER
+            return regex.IsMatch(text);
+#else
+            return regex.IsMatch(text.ToString());
+#endif
+        }
     }
 }
