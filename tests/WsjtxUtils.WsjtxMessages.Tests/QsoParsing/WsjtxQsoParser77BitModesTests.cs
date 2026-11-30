@@ -424,7 +424,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.QsoParsing
             Assert.AreEqual("-08", qso.Report);
             Assert.AreEqual(string.Empty, qso.GridSquare);
 
-            //ARRL Field Day
+            // ARRL Field Day
             decode.Message = "W9XYZ K1ABC R 17B EMA";
             qso = WsjtxQsoParser.ParseDecode(decode);
             Assert.IsFalse(qso.IsCallingCQ);
@@ -434,7 +434,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.QsoParsing
             Assert.AreEqual("R 17B EMA", qso.Report);
             Assert.AreEqual(string.Empty, qso.GridSquare);
 
-            //Telemetry
+            // Telemetry
             decode.Message = "123456789ABCDEF012";
             qso = WsjtxQsoParser.ParseDecode(decode);
             Assert.IsFalse(qso.IsCallingCQ);

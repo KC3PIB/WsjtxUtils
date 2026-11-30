@@ -47,10 +47,7 @@ public class AnnotationInfo : WsjtxMessage, IWsjtxDirectionIn
     /// </summary>
     public uint SortOrder { get; set; }
 
-    /// <summary>
-    ///     Using the <see cref="WsjtxMessageWriter" />, serialize the message to raw bytes
-    /// </summary>
-    /// <param name="writer">The writer for the destination datagram.</param>
+    /// <inheritdoc/>
     public override void WriteMessage(WsjtxMessageWriter writer)
     {
         base.WriteMessage(writer);
@@ -60,10 +57,7 @@ public class AnnotationInfo : WsjtxMessage, IWsjtxDirectionIn
         writer.WriteUInt32(SortOrder);
     }
 
-    /// <summary>
-    ///     Using the <see cref="WsjtxMessageReader" />, deserialize the values to the current message
-    /// </summary>
-    /// <param name="reader">The reader positioned at the start of the datagram.</param>
+    /// <inheritdoc/>
     public override void ReadMessage(WsjtxMessageReader reader)
     {
         base.ReadMessage(reader);

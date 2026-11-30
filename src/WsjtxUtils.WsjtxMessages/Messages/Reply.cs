@@ -21,8 +21,8 @@
         /// <summary>
         /// Constructs a WSJT-X Reply message
         /// </summary>
-        /// <param name="decode"></param>
-        /// <param name="modifiers"></param>
+        /// <param name="decode">The decoded transmission that supplies the source fields.</param>
+        /// <param name="modifiers">The keyboard modifiers to emulate for the reply.</param>
         public Reply(Decode decode, KeyboardModifiers modifiers = KeyboardModifiers.None) : this(decode.Id, decode.Time, decode.Snr, decode.OffsetTimeSeconds, decode.OffsetFrequencyHz, decode.Mode, decode.Message, decode.LowConfidence, modifiers)
         {
         }
@@ -30,15 +30,15 @@
         /// <summary>
         /// Constructs a WSJT-X Reply message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="time"></param>
-        /// <param name="snr"></param>
-        /// <param name="offsetTimeSeconds"></param>
-        /// <param name="offsetFrequencyHz"></param>
-        /// <param name="mode"></param>
-        /// <param name="message"></param>
-        /// <param name="lowConfidence"></param>
-        /// <param name="modifiers"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="time">The decode time in milliseconds since UTC midnight.</param>
+        /// <param name="snr">The signal-to-noise ratio in decibels.</param>
+        /// <param name="offsetTimeSeconds">The decode time offset in seconds.</param>
+        /// <param name="offsetFrequencyHz">The decode frequency offset in hertz.</param>
+        /// <param name="mode">The raw mode marker from the original decode.</param>
+        /// <param name="message">The text of the original decode.</param>
+        /// <param name="lowConfidence">The confidence flag from the original decode.</param>
+        /// <param name="modifiers">The keyboard modifiers to emulate for the reply.</param>
         public Reply(string id, uint time, int snr, float offsetTimeSeconds, uint offsetFrequencyHz, string mode, string message, bool lowConfidence, KeyboardModifiers modifiers = KeyboardModifiers.None) : base(id, MessageType.Reply)
         {
             Time = time;
@@ -103,10 +103,8 @@
         public KeyboardModifiers Modifiers { get; set; }
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

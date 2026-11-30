@@ -19,7 +19,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 Id = "WSJT-X - Slice-A"
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[ReplayMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

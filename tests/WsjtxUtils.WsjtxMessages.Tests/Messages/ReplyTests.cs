@@ -58,7 +58,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
 
             Reply message = new(decode);
 
-            // Allocate memory and write the message
             var buffer = new byte[ReplyMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

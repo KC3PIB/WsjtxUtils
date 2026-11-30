@@ -19,8 +19,8 @@
         /// <summary>
         /// Constructs a WSJT-X SwitchConfiguration message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="configurationName"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="configurationName">The name of the client configuration to activate.</param>
         public SwitchConfiguration(string id, string configurationName) : base(id, MessageType.SwitchConfiguration)
         {
             ConfigurationName = configurationName;
@@ -35,10 +35,8 @@
         public string ConfigurationName { get; set; }
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

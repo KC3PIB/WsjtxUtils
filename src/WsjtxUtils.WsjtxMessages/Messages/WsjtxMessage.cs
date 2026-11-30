@@ -8,9 +8,9 @@
         /// <summary>
         /// Constructor for base WSJT-X message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="messageType"></param>
-        /// <param name="schemaVersion"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="messageType">The message type to encode in the header.</param>
+        /// <param name="schemaVersion">The schema version to encode in the header.</param>
         protected WsjtxMessage(string id, MessageType messageType, SchemaVersion schemaVersion = SchemaVersion.Version2)
         {
             MessageType = messageType;
@@ -46,9 +46,9 @@
 
         #region IWsjtxDirectionOut
         /// <summary>
-        ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
+        /// Reads the common header and client identifier.
         /// </summary>
-        /// <param name="reader"></param>
+        /// <param name="reader">The reader positioned at the start of the datagram.</param>
         public virtual void ReadMessage(WsjtxMessageReader reader)
         {
             MagicNumber = reader.ReadUInt32();
@@ -60,9 +60,9 @@
 
         #region IWsjtxDirectionIn
         /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
+        /// Writes the common header and client identifier.
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">The writer positioned where the message header will be serialized.</param>
         public virtual void WriteMessage(WsjtxMessageWriter writer)
         {
             writer.WriteUInt32(MagicNumber);

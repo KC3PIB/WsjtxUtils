@@ -21,7 +21,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
 
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[ConfigureMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -35,7 +34,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             Configure message = new("WSJT-X - Slice-A") { Mode = "FT4" };
 
-            // Allocate memory and write the message
             var buffer = new byte[ConfigureMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

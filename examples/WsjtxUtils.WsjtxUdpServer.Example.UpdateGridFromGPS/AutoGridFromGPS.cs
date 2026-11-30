@@ -43,9 +43,9 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
         /// <summary>
         /// Constructor for WSJT-X AutoGrid update from GPS server
         /// </summary>
-        /// <param name="gps"></param>
-        /// <param name="address"></param>
-        /// <param name="port"></param>
+        /// <param name="gps">The NMEA device that provides position updates.</param>
+        /// <param name="address">The local address or multicast group on which to receive client messages.</param>
+        /// <param name="port">The UDP port on which the server listens.</param>
         public AutoGridFromGPS(NmeaDevice gps, IPAddress address, int port = 2237)
         {
             _gps = gps;
@@ -55,13 +55,12 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
         }
 
         /// <summary>
-        /// Run AutoGrid
+        /// Starts GPS input and the UDP listener, then sends grid updates until cancellation.
         /// </summary>
-        /// <param name="cancellationTokenSource"></param>
-        /// <returns></returns>
+        /// <param name="cancellationTokenSource">The source used to stop the location update loop.</param>
+        /// <returns>A task that represents the update loop and resource cleanup.</returns>
         public async Task RunAsync(CancellationTokenSource cancellationTokenSource)
         {
-            // start the GPS device and WSJT-X server
             Console.WriteLine("Opening GPS device and starting WSJT-X server");
             await _gps.OpenAsync();
             _server.Start();
@@ -70,8 +69,7 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
             {
                 while (!cancellationTokenSource.IsCancellationRequested)
                 {
-                    // check if the gridsquare has changed since the last pass
-                    // and send the updated location if the client requires
+                    // Send updates only after the GPS moves into a different grid.
                     if (_currentGridsquare != _lastGridsquare)
                     {
                         Console.WriteLine($"Updating location from {_lastGridsquare} to {_currentGridsquare}");
@@ -108,8 +106,8 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
         /// <summary>
         /// Processes NMEA messages received from the GPS.
         /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
+        /// <param name="sender">The event source, when provided.</param>
+        /// <param name="e">The received NMEA message and its event data.</param>
         private void OnNmeaMessageReceived(object? sender, NmeaMessageReceivedEventArgs e)
         {
             if (e.Message is NmeaParser.Messages.Gll gll && gll.DataActive)
@@ -117,11 +115,11 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
         }
 
         /// <summary>
-        /// Converts a latitude and longitude values into the maidenhead locator system
+        /// Converts coordinates to a six-character Maidenhead locator.
         /// </summary>
-        /// <param name="latitude"></param>
-        /// <param name="longitude"></param>
-        /// <returns></returns>
+        /// <param name="latitude">The latitude in decimal degrees.</param>
+        /// <param name="longitude">The longitude in decimal degrees.</param>
+        /// <returns>The six-character Maidenhead locator.</returns>
         private static string LatitudeLongitudeToMaidenheadLocator(double latitude, double longitude)
         {
             var gridLatitude = latitude + 90;

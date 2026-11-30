@@ -22,8 +22,8 @@
         /// <summary>
         /// Constructs a default WSJT-X Clear message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="window"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="window">The decode window to clear on the client.</param>
         public Clear(string id, ClearWindow window) : base(id, MessageType.Clear)
         {
             Window = window;
@@ -36,10 +36,8 @@
         public ClearWindow Window { get; set; }
 
         #region IWsjtxDirectionOut
-        /// <summary>
-        ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
-        /// </summary>
-        /// <param name="messageReader"></param>
+        /// <inheritdoc/>
+        /// <param name="messageReader">The reader positioned at the start of the datagram.</param>
         public override void ReadMessage(WsjtxMessageReader messageReader)
         {
             base.ReadMessage(messageReader);
@@ -47,10 +45,8 @@
         #endregion
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

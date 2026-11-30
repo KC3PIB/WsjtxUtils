@@ -21,10 +21,10 @@
         /// <summary>
         /// Constructs a default WSJT-X Heartbeat message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="version"></param>
-        /// <param name="revision"></param>
-        /// <param name="maximumSchemaNumber"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="version">The sender’s application version.</param>
+        /// <param name="revision">The sender’s application revision.</param>
+        /// <param name="maximumSchemaNumber">The highest UDP schema the sender accepts.</param>
         public Heartbeat(string id, string version, string revision, SchemaVersion maximumSchemaNumber = SchemaVersion.Version3) : base(id, MessageType.Heartbeat)
         {
             Version = version;
@@ -48,10 +48,8 @@
         public string Revision { get; set; }
 
         #region IWsjtxDirectionOut
-        /// <summary>
-        ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
-        /// </summary>
-        /// <param name="messageReader"></param>
+        /// <inheritdoc/>
+        /// <param name="messageReader">The reader positioned at the start of the datagram.</param>
         public override void ReadMessage(WsjtxMessageReader messageReader)
         {
             base.ReadMessage(messageReader);
@@ -72,10 +70,8 @@
         #endregion
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

@@ -14,7 +14,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <summary>
         /// Constructs a WSJT-X message writer to the specified memory source
         /// </summary>
-        /// <param name="source"></param>
+        /// <param name="source">The writable memory that receives the serialized bytes.</param>
         public WsjtxMessageWriter(Memory<byte> source) : base(source)
         {
             if (source.Length < WsjtxConstants.HeaderLengthInBytes)
@@ -22,27 +22,27 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Write a single byte value to the buffer
+        /// Writes a single byte.
         /// </summary>
-        /// <returns></returns>
+        /// <param name="value">The value to encode.</param>
         public void WriteByte(byte value)
         {
             buffer.Span[Position++] = value;
         }
 
         /// <summary>
-        /// Write a boolean value to the buffer
+        /// Writes a Boolean value as one byte.
         /// </summary>
-        /// <param name="value"></param>
+        /// <param name="value">The value to encode.</param>
         public void WriteBool(bool value)
         {
             WriteByte(value ? WsjtxConstants.TrueValue : WsjtxConstants.FalseValue);
         }
 
         /// <summary>
-        /// Write an Int16 to the buffer
+        /// Writes a signed 16-bit integer in big-endian order.
         /// </summary>
-        /// <param name="value"></param>
+        /// <param name="value">The value to encode.</param>
         public void WriteInt16(short value)
         {
             BinaryPrimitives.WriteInt16BigEndian(buffer.Span.Slice(Position, WsjtxConstants.SizeOfShort), value);
@@ -50,9 +50,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Write an UInt16 to the buffer
+        /// Writes an unsigned 16-bit integer in big-endian order.
         /// </summary>
-        /// <param name="value"></param>
+        /// <param name="value">The value to encode.</param>
         public void WriteUInt16(ushort value)
         {
             BinaryPrimitives.WriteUInt16BigEndian(buffer.Span.Slice(Position, WsjtxConstants.SizeOfShort), value);
@@ -60,9 +60,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Write an Int32 to the buffer
+        /// Writes a signed 32-bit integer in big-endian order.
         /// </summary>
-        /// <returns></returns>
+        /// <param name="value">The value to encode.</param>
         public void WriteInt32(int value)
         {
             BinaryPrimitives.WriteInt32BigEndian(buffer.Span.Slice(Position, WsjtxConstants.SizeOfInt), value);
@@ -80,9 +80,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Write an Int64 to the buffer
+        /// Writes a signed 64-bit integer in big-endian order.
         /// </summary>
-        /// <returns></returns>
+        /// <param name="value">The value to encode.</param>
         public void WriteInt64(long value)
         {
             BinaryPrimitives.WriteInt64BigEndian(buffer.Span.Slice(Position, WsjtxConstants.SizeOfLong), value);
@@ -90,9 +90,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Write an UInt64 to the buffer
+        /// Writes an unsigned 64-bit integer in big-endian order.
         /// </summary>
-        /// <returns></returns>
+        /// <param name="value">The value to encode.</param>
         public void WriteUInt64(ulong value)
         {
             BinaryPrimitives.WriteUInt64BigEndian(buffer.Span.Slice(Position, WsjtxConstants.SizeOfLong), value);
@@ -100,19 +100,18 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Write a double to the buffer
+        /// Writes a double-precision value in big-endian order.
         /// </summary>
-        /// <param name="value"></param>
+        /// <param name="value">The value to encode.</param>
         public void WriteDouble(double value)
         {
             WriteInt64(BitConverter.DoubleToInt64Bits(value));
         }
 
         /// <summary>
-        /// Write a string to the buffer
+        /// Writes a length-prefixed UTF-8 string.
         /// </summary>
-        /// <param name="value"></param>
-        /// <exception cref="InsufficientMemoryException">Exception thrown if the string size exceeds the allocated buffer</exception>
+        /// <param name="value">The value to encode.</param>
         public void WriteString(string value)
         {
             int textByteCount = string.IsNullOrEmpty(value) ? 0 : Encoding.UTF8.GetByteCount(value);
@@ -131,9 +130,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Write a <see cref="QColor" /> to the buffer
+        /// Writes a Qt color in its wire representation.
         /// </summary>
-        /// <param name="color"></param>
+        /// <param name="color">The Qt color to encode.</param>
         public void WriteColor(QColor color)
         {
             /*
@@ -146,24 +145,22 @@ namespace WsjtxUtils.WsjtxMessages
                 Pad value (quint16)
             */
 
-            // Write color spec
             WriteByte((byte)color.Spec);
 
-            // Write color values
             WriteUInt16(color.Alpha);
             WriteUInt16(color.Red);
             WriteUInt16(color.Green);
             WriteUInt16(color.Blue);
 
-            // Write pad value
+            // The Qt wire layout reserves the final 16 bits.
             WriteUInt16(0);
         }
 
         /// <summary>
-        /// Write an enumeration of type T to the buffer
+        /// Writes an enumeration with a byte or unsigned 32-bit underlying type.
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="value"></param>
+        /// <typeparam name="T">The enumeration type to encode.</typeparam>
+        /// <param name="value">The value to encode.</param>
         /// <exception cref="NotImplementedException">Exception thrown if the underlying type is not implemented</exception>
         public void WriteEnum<T>(T value)
         {

@@ -20,7 +20,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 LocationGridSquare = "HM03hj"
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[LocationMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -34,7 +33,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             Location message = new("WSJT-X", "HM03hj");
 
-            // Allocate memory and write the message
             var buffer = new byte[LocationMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

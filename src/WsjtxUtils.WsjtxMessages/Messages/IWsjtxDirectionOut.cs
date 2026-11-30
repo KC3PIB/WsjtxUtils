@@ -9,9 +9,9 @@
     public interface IWsjtxDirectionOut
     {
         /// <summary>
-        /// Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
+        /// Reads the message fields from the datagram.
         /// </summary>
-        /// <param name="reader"></param>
+        /// <param name="reader">The reader positioned at the start of the message.</param>
         void ReadMessage(WsjtxMessageReader reader);
     }
 }

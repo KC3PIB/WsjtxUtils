@@ -14,9 +14,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Constructs a connected client tracking object
         /// </summary>
-        /// <param name="clientId"></param>
-        /// <param name="endpoint"></param>
-        /// <param name="status"></param>
+        /// <param name="clientId">The identifier carried in the client’s UDP messages.</param>
+        /// <param name="endpoint">The client’s UDP endpoint.</param>
+        /// <param name="status">The client’s latest status, when available.</param>
         public WsjtxConnectedClient(string clientId, EndPoint endpoint, Status? status = null)
         {
             ClientId = clientId;

@@ -94,7 +94,6 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             await handler.HandleDecodeMessageAsync(mockServer.Object, new Decode() { Id = clientB.ClientId },
                 clientB.Endpoint);
 
-            // assert that connected clients list is correct
             Assert.IsTrue(handler.ConnectedClients.Count == 2);
             Assert.IsTrue(handler.ConnectedClients.ContainsKey(clientA.ClientId));
             Assert.IsTrue(handler.ConnectedClients.ContainsKey(clientB.ClientId));
@@ -113,7 +112,6 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             await handler.HandleStatusMessageAsync(mockServer.Object, new Status() { Id = clientA.ClientId },
                 clientA.Endpoint);
 
-            // assert that connected clients list is correct after expiry
             Assert.IsTrue(handler.ConnectedClients.Count == 1);
 
             // Verify

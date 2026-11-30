@@ -17,7 +17,7 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         /// <summary>
         /// Constructs a QColor object based on hex color
         /// </summary>
-        /// <param name="hexValue"></param>
+        /// <param name="hexValue">The HTML color string to convert.</param>
         public QColor(string hexValue) : this(ColorTranslator.FromHtml(hexValue))
         {
         }
@@ -25,7 +25,7 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         /// <summary>
         /// Constructs a QColor object based on input color
         /// </summary>
-        /// <param name="color"></param>
+        /// <param name="color">The color whose ARGB components are copied.</param>
         public QColor(Color color)
         {
             if (!color.IsEmpty)
@@ -77,8 +77,8 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         /// <summary>
         /// Create a QColor object from a <see cref="System.Drawing.Color"/>
         /// </summary>
-        /// <param name="color"></param>
-        /// <returns></returns>
+        /// <param name="color">The color whose ARGB components are copied.</param>
+        /// <returns>A Qt color with the same ARGB components.</returns>
         public static QColor FromSystemDrawingColor(Color color) => new(color);
     }
 }

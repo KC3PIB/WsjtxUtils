@@ -24,9 +24,9 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         /// <summary>
         /// Constructs a default WSJT-X FreeText message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="text"></param>
-        /// <param name="send"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="text">The free-text message to set on the client.</param>
+        /// <param name="send">Whether to request transmission of the free-text message.</param>
         public FreeText(string id, string text, bool send = false) : base(id, MessageType.FreeText)
         {
             if (text.Length > 13)
@@ -63,10 +63,8 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         public bool Send { get; set; }
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

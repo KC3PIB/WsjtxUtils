@@ -20,8 +20,8 @@
         /// <summary>
         /// Constructs a default WSJT-X HaltTx message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="autoTxOnly"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="autoTxOnly">Whether to disable automatic transmission only. If false, the client halts any transmission.</param>
         public HaltTx(string id, bool autoTxOnly = false) : base(id, MessageType.HaltTx)
         {
             AutoTxOnly = autoTxOnly;
@@ -33,10 +33,8 @@
         public bool AutoTxOnly { get; set; }
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);

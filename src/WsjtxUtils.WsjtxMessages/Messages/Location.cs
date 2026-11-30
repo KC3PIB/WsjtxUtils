@@ -23,8 +23,8 @@
         /// <summary>
         /// Constructs a default WSJT-X Location message
         /// </summary>
-        /// <param name="id"></param>
-        /// <param name="gridSquare"></param>
+        /// <param name="id">The client identifier used to correlate protocol messages.</param>
+        /// <param name="gridSquare">The Maidenhead locator to send to the client.</param>
         public Location(string id, string gridSquare) : base(id, MessageType.Location)
         {
             LocationGridSquare = gridSquare;
@@ -41,10 +41,8 @@
         public string LocationGridSquare { get; set; }
 
         #region IWsjtxDirectionIn
-        /// <summary>
-        /// Using the <see cref="WsjtxMessageWriter"/>, serialize the message to raw bytes
-        /// </summary>
-        /// <param name="messageWriter"></param>
+        /// <inheritdoc/>
+        /// <param name="messageWriter">The writer positioned where the datagram will be serialized.</param>
         public override void WriteMessage(WsjtxMessageWriter messageWriter)
         {
             base.WriteMessage(messageWriter);
