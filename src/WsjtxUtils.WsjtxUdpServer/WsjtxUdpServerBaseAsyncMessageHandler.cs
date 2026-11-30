@@ -16,6 +16,8 @@ namespace WsjtxUtils.WsjtxUdpServer
     /// </summary>
     public abstract class WsjtxUdpServerBaseAsyncMessageHandler : IWsjtxUdpMessageHandler
     {
+        private readonly object _clientTrackingLock = new();
+
         /// <summary>
         /// An asynchronous callback awaited when a client is first tracked.
         /// </summary>
@@ -34,6 +36,7 @@ namespace WsjtxUtils.WsjtxUdpServer
 
         /// <summary>
         /// Clients indexed by the identifier in their UDP messages.
+        /// The first tracked endpoint owns an identifier until its record is closed or expires.
         /// </summary>
         public ConcurrentDictionary<string, WsjtxConnectedClient> ConnectedClients { get; protected set; }
             = new ConcurrentDictionary<string, WsjtxConnectedClient>();
@@ -71,12 +74,21 @@ namespace WsjtxUtils.WsjtxUdpServer
             AddUpdateOrExpireClient(message.Id, endPoint);
 
         /// <inheritdoc/>
-        /// <remarks>The default implementation removes the client and invokes the close callback if the client was tracked.</remarks>
+        /// <remarks>The default implementation removes the client and invokes the close callback when the sender matches the tracked endpoint.</remarks>
         public virtual Task HandleClosedMessageAsync(WsjtxUdpServer server, Close message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
-            return ConnectedClients.TryRemove(message.Id, out var client)
-                ? ClientClosedCallback?.Invoke(client) ?? Task.CompletedTask
-                : Task.CompletedTask;
+            WsjtxConnectedClient client;
+            lock (_clientTrackingLock)
+            {
+                var clients = ConnectedClients;
+                if (!clients.TryGetValue(message.Id, out var tracked) || !tracked.Endpoint.Equals(endPoint) ||
+                    !((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(new(message.Id, tracked)))
+                    return Task.CompletedTask;
+
+                client = tracked;
+            }
+
+            return ClientClosedCallback?.Invoke(client) ?? Task.CompletedTask;
         }
 
         /// <inheritdoc/>
@@ -111,36 +123,48 @@ namespace WsjtxUtils.WsjtxUdpServer
         private async Task AddUpdateOrExpireClient(string clientId, EndPoint endpoint, Status? status = null)
         {
             var clients = ConnectedClients;
-            while (true)
+            WsjtxConnectedClient? added = null;
+            lock (_clientTrackingLock)
             {
-                if (clients.TryGetValue(clientId, out var client))
+                while (true)
                 {
-                    client.Status = status ?? client.Status;
-                    client.LastCommunications = DateTime.UtcNow;
-                    break;
-                }
+                    if (clients.TryGetValue(clientId, out var client))
+                    {
+                        if (client.Endpoint.Equals(endpoint))
+                        {
+                            client.Status = status ?? client.Status;
+                            client.LastCommunications = DateTime.UtcNow;
+                        }
 
-                client = new WsjtxConnectedClient(clientId, endpoint, status);
-                if (clients.TryAdd(clientId, client))
-                {
-                    var connected = ClientConnectedCallback;
-                    if (connected is not null)
-                        await connected(client).ConfigureAwait(false);
-                    break;
+                        break;
+                    }
+
+                    client = new WsjtxConnectedClient(clientId, endpoint, status);
+                    if (clients.TryAdd(clientId, client))
+                    {
+                        added = client;
+                        break;
+                    }
                 }
             }
 
-            // Enumerate live entries to avoid a snapshot on every packet. Remove only the entry observed.
+            if (added is not null && ClientConnectedCallback is { } connected)
+                await connected(added).ConfigureAwait(false);
+
+            var expiryInSeconds = ConnectedClientExpiryInSeconds;
             var now = DateTime.UtcNow;
             foreach (var entry in clients)
             {
-                if ((now - entry.Value.LastCommunications).TotalSeconds > ConnectedClientExpiryInSeconds &&
-                    ((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(entry))
+                lock (_clientTrackingLock)
                 {
-                    var expired = ClientExpiredCallback;
-                    if (expired is not null)
-                        await expired(entry.Value).ConfigureAwait(false);
+                    // Check freshness and remove under the same lock used to refresh the record.
+                    if ((now - entry.Value.LastCommunications).TotalSeconds <= expiryInSeconds ||
+                        !((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(entry))
+                        continue;
                 }
+
+                if (ClientExpiredCallback is { } expired)
+                    await expired(entry.Value).ConfigureAwait(false);
             }
         }
         #endregion

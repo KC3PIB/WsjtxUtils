@@ -36,6 +36,8 @@ The expected output changes from `3, 4, 5` to `2, 3, 4`.
 
 The server now awaits each handler before invoking the next message for the same sender endpoint and client ID. Different clients can run concurrently, with up to four active handlers and 2,048 queued messages by default. The base handler awaits its client lifecycle callbacks as part of message handling. Keep handler work short and move bulk persistence downstream where possible. Code that needs a single handler across all clients can set `maxConcurrentHandlers: 1` in `WsjtxUdpReceiveOptions`.
 
+The base handler tracks one endpoint per client ID. Give clients distinct IDs if they need separate tracking records. An endpoint can claim an ID after its previous record closes or expires.
+
 ## Shut down and cancel sends
 
 Use `await server.StopAsync()` when shutdown must wait for the receive loop and dispatched handlers. Call it outside handlers, and have handlers honor their cancellation token. The synchronous `Stop()` waits up to one second. Wait for shutdown to finish before restarting. On .NET Framework 4.8, shutdown closes the socket to interrupt a pending receive, and restarting binds a new socket.
