@@ -8,23 +8,27 @@ int baudRate = args.Length >= 2 ? int.Parse(args[1]) : 9600;
 IPAddress address = args.Length >= 3 ? IPAddress.Parse(args[2]) : IPAddress.Loopback;
 int port = args.Length >= 4 ? int.Parse(args[3]) : 2237;
 
-var gps = new SerialPortDevice(new SerialPort(comPort, baudRate));
+using var gps = new SerialPortDevice(new SerialPort(comPort, baudRate));
+using var shutdown = new CancellationTokenSource();
 var autoGrid = new AutoGridFromGPS(gps, address, port);
 
-await autoGrid.RunAsync(GenerateCancellationTokenSource());
+Console.CancelKeyPress += OnCancelKeyPress;
+try
+{
+    await autoGrid.RunAsync(shutdown);
+}
+catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
+{
+}
+finally
+{
+    Console.CancelKeyPress -= OnCancelKeyPress;
+}
 
 Console.WriteLine("Exiting...");
 
-
-// Cancel the token source on Ctrl+C so the application can shut down.
-static CancellationTokenSource GenerateCancellationTokenSource()
+void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs args)
 {
-    var cancellationTokenSource = new CancellationTokenSource();
-    Console.CancelKeyPress += (s, e) =>
-    {
-        Console.WriteLine("Canceling...");
-        cancellationTokenSource.Cancel();
-        e.Cancel = true;
-    };
-    return cancellationTokenSource;
+    args.Cancel = true;
+    shutdown.Cancel();
 }

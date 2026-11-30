@@ -215,7 +215,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// Await shutdown outside message handlers so shutdown can wait for them. On .NET Framework 4.8, shutdown closes
         /// the socket to interrupt an idle receive. <see cref="Start"/> binds a new socket when restarting.
         /// </remarks>
-        /// <returns>A task that completes after the receive loop and dispatched handlers finish.</returns>
+        /// <returns>A task that completes after the receive loop and dispatched handlers finish, and propagates receive failures.</returns>
         public Task StopAsync()
         {
             lock (_lifecycleLock)
@@ -474,16 +474,19 @@ namespace WsjtxUtils.WsjtxUdpServer
 
                     var receivedAt = diagnostics?.DatagramDecoded is null ? 0 : Stopwatch.GetTimestamp();
                     var frame = datagramBuffer.AsMemory(0, result.ReceivedBytes);
-                    var peerSelector = IsJtdxPeer;
-                    var message = peerSelector is null
-                        ? frame.DeserializeWsjtxMessage()
-                        : frame.DeserializeWsjtxMessage(peerSelector(result.RemoteEndPoint));
+                    var outcome = WsjtxMessageExtensions.DecodeDatagram(frame, IsJtdxPeer?.Invoke(result.RemoteEndPoint),
+                        out var message);
+                    if (outcome == DatagramDecodeResult.Unsupported)
+                    {
+                        if (diagnostics is not null)
+                            Interlocked.Increment(ref diagnostics.Unsupported);
+                        continue;
+                    }
+
                     if (message is null)
                     {
                         if (diagnostics is not null)
                             diagnostics.Rejected++;
-                        _logger.LogWarning("Received invalid or null WSJT-X frame from {RemoteEndpoint}, skipping.",
-                            result.RemoteEndPoint);
                         continue;
                     }
 
@@ -517,20 +520,20 @@ namespace WsjtxUtils.WsjtxUdpServer
                 {
                     break;
                 }
-                catch (SocketException socketException)
+                catch (SocketException exception) when (!processingDatagram && exception.SocketErrorCode == SocketError.MessageSize)
                 {
                     if (diagnostics is not null)
-                    {
-                        if (processingDatagram)
-                            diagnostics.Rejected++;
-                        else if (socketException.SocketErrorCode == SocketError.MessageSize)
-                            diagnostics.OversizedReceiveErrors++;
-                        else
-                            diagnostics.OtherReceiveErrors++;
-                    }
+                        diagnostics.OversizedReceiveErrors++;
+                }
+                catch (SocketException exception) when (!processingDatagram && exception.SocketErrorCode is
+                    SocketError.Interrupted or SocketError.ConnectionReset or SocketError.ConnectionRefused)
+                {
+                    if (diagnostics is not null)
+                        diagnostics.OtherReceiveErrors++;
 
-                    _logger.LogWarning(socketException, "UDP receive failed with socket error {SocketError}.",
-                        socketException.SocketErrorCode);
+                    _logger.LogWarning(exception, "Retrying UDP receive after socket error {SocketError}.", exception.SocketErrorCode);
+                    // A persistent retryable failure must not spin on the receive thread.
+                    await Task.Delay(100).ConfigureAwait(false);
                 }
                 catch (Exception exception)
                 {
@@ -542,7 +545,8 @@ namespace WsjtxUtils.WsjtxUdpServer
                             diagnostics.OtherReceiveErrors++;
                     }
 
-                    _logger.LogError(exception, "Unexpected error in receive loop");
+                    _logger.LogError(exception, "The UDP receive loop stopped after an unexpected failure.");
+                    throw;
                 }
             }
         }

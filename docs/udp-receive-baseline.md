@@ -17,7 +17,7 @@ Each scenario runs three trials. Paced senders send eight packets at a time and 
 ## Interpret the counters
 
 - `sent` counts datagrams accepted by the sending socket. `received` counts successful receives observed by the server before shutdown.
-- `rejected` includes observed datagrams that cannot be parsed or dispatched normally. `unsupported` counts decoded messages without a handler.
+- `rejected` includes observed datagrams that cannot be parsed or dispatched normally. `unsupported` counts unknown IDs, server-to-client commands received on the listener, and decoded messages without a handler.
 - `oversizedErrors` counts socket `MessageSize` errors. `oversizedDatagrams` counts receives that exceed the configured datagram limit. The extra byte in the receive buffer lets the server reject oversized datagrams on systems that silently truncate them.
 - `dispatched`, `unique`, and `completed` reconcile successful handler calls with the sequence numbers. `missing` is the difference between sent packets and unique dispatches.
 - `peakActive` is the largest number of concurrent handler invocations.

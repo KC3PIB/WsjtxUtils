@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,7 @@ namespace WsjtxUtils.WsjtxUdpServer
     public abstract class WsjtxUdpServerBaseAsyncMessageHandler : IWsjtxUdpMessageHandler
     {
         private readonly object _clientTrackingLock = new();
+        private long _nextExpiryScan;
 
         /// <summary>
         /// An asynchronous callback awaited when a client is first tracked.
@@ -38,12 +40,16 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// Clients indexed by the identifier in their UDP messages.
         /// The first tracked endpoint owns an identifier until its record is closed or expires.
         /// </summary>
+        /// <remarks>
+        /// Treat the dictionary and its entries as read-only while the server runs.
+        /// Direct modifications bypass the handler's tracking lock.
+        /// </remarks>
         public ConcurrentDictionary<string, WsjtxConnectedClient> ConnectedClients { get; protected set; }
             = new ConcurrentDictionary<string, WsjtxConnectedClient>();
 
         /// <summary>
         /// Idle time in seconds after which a client is eligible for removal.
-        /// Expiry is checked when an incoming message updates client tracking.
+        /// Incoming messages trigger expiry checks at most once per second for positive thresholds.
         /// </summary>
         public virtual int ConnectedClientExpiryInSeconds { get; set; } = 300;
 
@@ -152,6 +158,15 @@ namespace WsjtxUtils.WsjtxUdpServer
                 await connected(added).ConfigureAwait(false);
 
             var expiryInSeconds = ConnectedClientExpiryInSeconds;
+            if (expiryInSeconds > 0)
+            {
+                var timestamp = Stopwatch.GetTimestamp();
+                var nextScan = Volatile.Read(ref _nextExpiryScan);
+                if (timestamp < nextScan ||
+                    Interlocked.CompareExchange(ref _nextExpiryScan, timestamp + Stopwatch.Frequency, nextScan) != nextScan)
+                    return;
+            }
+
             var now = DateTime.UtcNow;
             foreach (var entry in clients)
             {

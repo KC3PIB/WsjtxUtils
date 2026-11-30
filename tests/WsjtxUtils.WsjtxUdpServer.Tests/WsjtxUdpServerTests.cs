@@ -189,6 +189,7 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             var jtdxPort = ((IPEndPoint)jtdxPeer.Client.LocalEndPoint!).Port;
 
             var logger = new ErrorLogger();
+            var diagnostics = new UdpReceiveDiagnostics();
             var handler = new Mock<IWsjtxUdpMessageHandler>();
             handler.Setup(target => target.HandleStatusMessageAsync(
                     It.IsAny<WsjtxUdpServer>(), It.IsAny<Status>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
@@ -198,7 +199,10 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
                     return Task.CompletedTask;
                 });
 
-            using var server = new WsjtxUdpServer(handler.Object, endpoint.Address, endpoint.Port, logger: logger);
+            using var server = new WsjtxUdpServer(handler.Object, endpoint.Address, endpoint.Port, logger: logger)
+            {
+                ReceiveDiagnostics = diagnostics
+            };
             if (selectPeerLayout)
                 server.IsJtdxPeer = sender => sender is IPEndPoint ip && ip.Port == jtdxPort;
 
@@ -216,7 +220,6 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             wsjtxPeer.Send(statusDatagram, statusDatagram.Length, endpoint);
             await CompleteWithinTimeout(wsjtxReceived.Task);
             wsjtxPeer.Send(invalid, unknownType ? invalid.Length : 21, endpoint);
-            await CompleteWithinTimeout(logger.Error.Task);
             jtdxPeer.Send(statusDatagram, statusDatagram.Length, endpoint);
             await CompleteWithinTimeout(jtdxReceived.Task);
 
@@ -230,6 +233,34 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             Assert.AreEqual(SpecialOperationMode.NONE, jtdx.SpecialOperationMode);
             Assert.IsFalse(jtdx.HasSpecialOperationMode);
             Assert.AreEqual(selectPeerLayout ? true : (bool?)null, jtdx.JtdxTxFirst);
+            await CompleteWithinTimeout(server.StopAsync());
+            Assert.AreEqual(unknownType ? 1L : 0L, diagnostics.Unsupported);
+            Assert.AreEqual(unknownType ? 0L : 1L, diagnostics.Rejected);
+            Assert.IsFalse(logger.Error.Task.IsCompleted);
+        }
+
+        [TestMethod]
+        public async Task ReceiveLoop_WhenPeerSelectionFails_ReportsFaultAndCanRestart()
+        {
+            var failure = new InvalidOperationException("Peer selection failed.");
+            var logger = new ErrorLogger();
+            var endpoint = GetLoopbackEndpoint();
+            using var server = new WsjtxUdpServer(Mock.Of<IWsjtxUdpMessageHandler>(), endpoint.Address, endpoint.Port, logger: logger)
+            {
+                IsJtdxPeer = _ => throw failure
+            };
+            using var sender = new UdpClient();
+            var payload = StatusMessage.ToArray();
+
+            server.Start();
+            sender.Send(payload, payload.Length, endpoint);
+            await CompleteWithinTimeout(logger.Error.Task);
+            Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+                () => CompleteWithinTimeout(server.StopAsync())));
+            Assert.IsFalse(server.IsRunning);
+
+            server.IsJtdxPeer = null;
+            server.Start();
             await CompleteWithinTimeout(server.StopAsync());
         }
 
