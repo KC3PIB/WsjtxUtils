@@ -1,14 +1,13 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
+| Version | Security support |
+| --- | --- |
+| 1.0.x | Supported |
+| 2.0.0 prereleases | Vulnerability reports welcome |
 
-We also welcome vulnerability reports for `2.0.0` prereleases.
-
-## Reporting a Vulnerability
+## Report a vulnerability
 
 Report suspected vulnerabilities privately using the [GitHub vulnerability report form](https://github.com/KC3PIB/WsjtxUtils/security/advisories/new).
 
