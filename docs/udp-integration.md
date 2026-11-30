@@ -45,11 +45,11 @@ WSJT-X sends RX and TX offsets as unsigned 32-bit values in hertz. Read them fro
 
 ### JTDX compatibility
 
-For a listener dedicated to JTDX, change the selector to `static _ => true`. JTDX sends signed offsets in the same fields. Use `JtdxRxOffsetFrequencyHz` and `JtdxTxOffsetFrequencyHz` to preserve negative values, and check `JtdxTxFirst` for the transmit-first flag.
+For a listener dedicated to JTDX, change the selector to `static _ => true`. The library reads JTDX’s offset fields as unsigned values through the same properties used for WSJT-X. A JTDX wire value with the high bit set appears as a large unsigned value. Check `JtdxTxFirst` for the transmit-first flag.
 
 When the sender’s application is unknown, leave `IsJtdxPeer` unset. The decoder still reads shared fields and unambiguous WSJT-X extensions. If a short Status packet ends with a single `0` or `1`, the decoder leaves both interpretations of that final byte unset.
 
-Add this class after the top-level statements in the quickstart. It prints offsets when it can interpret their signedness and checks optional fields before displaying them.
+Add this class after the top-level statements in the quickstart. It prints the offsets for either peer and checks optional fields before displaying them.
 
 ```csharp
 sealed class StatusHandler : WsjtxUdpServerBaseAsyncMessageHandler
@@ -60,16 +60,8 @@ sealed class StatusHandler : WsjtxUdpServerBaseAsyncMessageHandler
     {
         Console.WriteLine($"{message.Id} is using {message.Mode} at {message.DialFrequencyInHz} Hz.");
 
-        if (message.JtdxRxOffsetFrequencyHz is int rxOffset &&
-            message.JtdxTxOffsetFrequencyHz is int txOffset)
-        {
-            Console.WriteLine($"JTDX offsets: RX {rxOffset} Hz, TX {txOffset} Hz.");
-        }
-        else if (server.IsJtdxPeer is not null || message.HasSpecialOperationMode)
-        {
-            Console.WriteLine($"WSJT-X offsets: RX {message.RXOffsetFrequencyHz} Hz, " +
-                $"TX {message.TXOffsetFrequencyHz} Hz.");
-        }
+        Console.WriteLine($"Offsets: RX {message.RXOffsetFrequencyHz} Hz, " +
+            $"TX {message.TXOffsetFrequencyHz} Hz.");
 
         if (message.JtdxTxFirst is bool txFirst)
             Console.WriteLine($"JTDX transmit-first: {txFirst}.");

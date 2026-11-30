@@ -27,7 +27,9 @@ The UDP listener skips malformed datagrams and unsupported message IDs. Applicat
 
 The default decoder reads shared status fields and unambiguous WSJT-X extensions. A lone trailing byte of `0` or `1` can mean either a WSJT-X special operation mode or a JTDX transmit-first flag. In that case, `HasSpecialOperationMode` is false and `JtdxTxFirst` is null. Check `HasSpecialOperationMode` before treating the default `SpecialOperationMode.NONE` as a reported value.
 
-When the sender is known, configure `WsjtxUdpServer.IsJtdxPeer` before starting the server or pass `isJtdx` to `DeserializeWsjtxMessage`. Use `true` for JTDX to expose signed offsets and the transmit-first flag, or `false` for WSJT-X to decode its operation mode in a short packet.
+When the sender is known, configure `WsjtxUdpServer.IsJtdxPeer` before starting the server or pass `isJtdx` to `DeserializeWsjtxMessage`. Use `false` for WSJT-X to decode its operation mode in a short packet, or `true` for JTDX to expose the transmit-first flag.
+
+Read RX and TX offsets through `RXOffsetFrequencyHz` and `TXOffsetFrequencyHz` for either peer. The library reads both fields as unsigned 32-bit values, including for JTDX, whose wire definition uses signed fields.
 
 For QSOLogged, optional fields depend on the peer and build. WSJT-X packets from the reviewed revision can include satellite name, satellite mode, and receive frequency. Read each optional field only when it has a value.
 

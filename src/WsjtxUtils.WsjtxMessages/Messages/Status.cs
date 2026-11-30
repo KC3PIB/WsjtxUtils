@@ -68,14 +68,12 @@
         public bool Decoding { get; set; }
 
         /// <summary>
-        /// Receive offset in hertz as an unsigned wire value.
-        /// For JTDX, use <see cref="JtdxRxOffsetFrequencyHz"/> for the signed interpretation.
+        /// Receive offset in hertz, decoded as an unsigned 32-bit value for either peer.
         /// </summary>
         public uint RXOffsetFrequencyHz { get; set; }
 
         /// <summary>
-        /// Transmit offset in hertz as an unsigned wire value.
-        /// For JTDX, use <see cref="JtdxTxOffsetFrequencyHz"/> for the signed interpretation.
+        /// Transmit offset in hertz, decoded as an unsigned 32-bit value for either peer.
         /// </summary>
         public uint TXOffsetFrequencyHz { get; set; }
 
@@ -155,16 +153,6 @@
         public string TXMessage { get; set; }
 
         /// <summary>
-        /// Signed receive offset in hertz, or <see langword="null"/> when decoded as WSJT-X.
-        /// </summary>
-        public int? JtdxRxOffsetFrequencyHz { get; private set; }
-
-        /// <summary>
-        /// Signed transmit offset in hertz, or <see langword="null"/> when decoded as WSJT-X.
-        /// </summary>
-        public int? JtdxTxOffsetFrequencyHz { get; private set; }
-
-        /// <summary>
         /// JTDX transmit-first flag, or <see langword="null"/> when unavailable.
         /// </summary>
         public bool? JtdxTxFirst { get; private set; }
@@ -198,8 +186,6 @@
             FastMode = reader.ReadBool();
             // A short WSJT-X status and a JTDX status can have identical wire layouts.
             // Use the caller's peer information to interpret the final byte.
-            JtdxRxOffsetFrequencyHz = isJtdx == true ? unchecked((int)RXOffsetFrequencyHz) : null;
-            JtdxTxOffsetFrequencyHz = isJtdx == true ? unchecked((int)TXOffsetFrequencyHz) : null;
             JtdxTxFirst = null;
             SpecialOperationMode = SpecialOperationMode.NONE;
             HasSpecialOperationMode = false;
