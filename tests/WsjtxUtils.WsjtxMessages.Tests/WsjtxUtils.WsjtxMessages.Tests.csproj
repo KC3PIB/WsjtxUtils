@@ -23,8 +23,10 @@
     <!-- Test SDK 17.14 and later require .NET 8 or newer when running on modern .NET. -->
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" Condition="'$(TargetFramework)' == 'net6.0'" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" Condition="'$(TargetFramework)' != 'net6.0'" />
-    <PackageReference Include="MSTest.TestAdapter" Version="3.11.1" />
-    <PackageReference Include="MSTest.TestFramework" Version="3.11.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.11.1" Condition="'$(TargetFramework)' == 'net6.0'" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.11.1" Condition="'$(TargetFramework)' == 'net6.0'" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" Condition="'$(TargetFramework)' != 'net6.0'" />
+    <PackageReference Include="MSTest.TestFramework" Version="4.5.3" Condition="'$(TargetFramework)' != 'net6.0'" />
   </ItemGroup>
 
   <ItemGroup Condition=" '$(TargetFramework)' == 'net48' ">
