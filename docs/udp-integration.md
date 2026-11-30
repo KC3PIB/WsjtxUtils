@@ -43,7 +43,9 @@ server.IsJtdxPeer = static _ => true;
 
 Use a selector that returns `false` for a listener dedicated to WSJT-X. When the product is unknown, leave `IsJtdxPeer` unset. The decoder can still read shared fields and unambiguous WSJT-X fields. For a short packet that ends in a single `0` or `1`, check `JtdxTxFirst` and `HasSpecialOperationMode` before using either interpretation.
 
-Add this class after the top-level statements in the quickstart. It shows the signed JTDX offsets and prints peer-specific fields only when the decoder reports them.
+Both products send RX and TX offsets in hertz. WSJT-X encodes them as unsigned 32-bit values, exposed as `RXOffsetFrequencyHz` and `TXOffsetFrequencyHz`. JTDX encodes the same fields as signed 32-bit values. When the decoder knows the peer is JTDX, use `JtdxRxOffsetFrequencyHz` and `JtdxTxOffsetFrequencyHz` to preserve negative offsets. The unsigned properties still contain the raw field values for a JTDX packet.
+
+Add this class after the top-level statements in the quickstart. It prints offsets when it can interpret their signedness and checks optional fields before displaying them.
 
 ```csharp
 sealed class StatusHandler : WsjtxUdpServerBaseAsyncMessageHandler
@@ -58,6 +60,11 @@ sealed class StatusHandler : WsjtxUdpServerBaseAsyncMessageHandler
             message.JtdxTxOffsetFrequencyHz is int txOffset)
         {
             Console.WriteLine($"JTDX offsets: RX {rxOffset} Hz, TX {txOffset} Hz.");
+        }
+        else if (server.IsJtdxPeer is not null || message.HasSpecialOperationMode)
+        {
+            Console.WriteLine($"WSJT-X offsets: RX {message.RXOffsetFrequencyHz} Hz, " +
+                $"TX {message.TXOffsetFrequencyHz} Hz.");
         }
 
         if (message.JtdxTxFirst is bool txFirst)
