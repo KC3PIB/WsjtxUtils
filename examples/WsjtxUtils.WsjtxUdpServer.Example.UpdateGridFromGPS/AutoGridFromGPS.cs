@@ -83,8 +83,14 @@ namespace WsjtxUtils.WsjtxUdpServer.Example.UpdateGridFromGPS
             finally
             {
                 Console.WriteLine("Stopping WSJT-X server and closing GPS device");
-                _server.Stop();
-                await _gps.CloseAsync();
+                try
+                {
+                    await _server.StopAsync();
+                }
+                finally
+                {
+                    await _gps.CloseAsync();
+                }
             }
         }
 

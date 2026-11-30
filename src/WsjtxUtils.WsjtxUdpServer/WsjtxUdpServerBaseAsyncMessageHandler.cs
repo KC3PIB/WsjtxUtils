@@ -16,24 +16,27 @@ namespace WsjtxUtils.WsjtxUdpServer
     /// </summary>
     public abstract class WsjtxUdpServerBaseAsyncMessageHandler : IWsjtxUdpMessageHandler
     {
+        private readonly object _clientTrackingLock = new();
+
         /// <summary>
-        /// A function to be executed when a WSJT-X client connects for the first time
+        /// An asynchronous callback awaited when a client is first tracked.
         /// </summary>
         public virtual Func<WsjtxConnectedClient, Task>? ClientConnectedCallback { get; set; }
 
         /// <summary>
-        /// Called when a Close message removes a tracked client.
+        /// An asynchronous callback awaited when a Close message removes a tracked client.
         /// </summary>
         public virtual Func<WsjtxConnectedClient, Task>? ClientClosedCallback { get; set; }
 
         /// <summary>
-        /// A function to be executed when a WSJT-X client is expired for a lack of communication which
-        /// exceeds the <see cref="ConnectedClientExpiryInSeconds"/> period
+        /// An asynchronous callback awaited after a client exceeds <see cref="ConnectedClientExpiryInSeconds"/>
+        /// and is removed during a tracking update.
         /// </summary>
         public virtual Func<WsjtxConnectedClient, Task>? ClientExpiredCallback { get; set; }
 
         /// <summary>
-        /// List of connected WSJT-X clients
+        /// Clients indexed by the identifier in their UDP messages.
+        /// The first tracked endpoint owns an identifier until its record is closed or expires.
         /// </summary>
         public ConcurrentDictionary<string, WsjtxConnectedClient> ConnectedClients { get; protected set; }
             = new ConcurrentDictionary<string, WsjtxConnectedClient>();
@@ -42,74 +45,61 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// Idle time in seconds after which a client is eligible for removal.
         /// Expiry is checked when an incoming message updates client tracking.
         /// </summary>
-        public virtual int ConnectedClientExpiryInSeconds { get; set; } = 300; // default 5 mins
+        public virtual int ConnectedClientExpiryInSeconds { get; set; } = 300;
 
         #region Message Handlers
         /// <inheritdoc/>
         /// <remarks>The default implementation refreshes client tracking.</remarks>
-        public virtual Task HandleHeartbeatMessageAsync(WsjtxUdpServer server, Heartbeat message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleHeartbeatMessageAsync(WsjtxUdpServer server, Heartbeat message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
 
         /// <inheritdoc/>
         /// <remarks>The default implementation refreshes the client record and stores the received status.</remarks>
-        public virtual Task HandleStatusMessageAsync(WsjtxUdpServer server, Status message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleStatusMessageAsync(WsjtxUdpServer server, Status message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint, message);
-            return Task.CompletedTask;
-        }
 
         /// <inheritdoc/>
         /// <remarks>The default implementation refreshes client tracking.</remarks>
-        public virtual Task HandleDecodeMessageAsync(WsjtxUdpServer server, Decode message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleDecodeMessageAsync(WsjtxUdpServer server, Decode message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
 
         /// <inheritdoc/>
         /// <remarks>The default implementation refreshes client tracking.</remarks>
-        public virtual Task HandleClearMessageAsync(WsjtxUdpServer server, Clear message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleClearMessageAsync(WsjtxUdpServer server, Clear message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
 
         /// <inheritdoc/>
         /// <remarks>The default implementation refreshes client tracking.</remarks>
-        public virtual Task HandleQsoLoggedMessageAsync(WsjtxUdpServer server, QsoLogged message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleQsoLoggedMessageAsync(WsjtxUdpServer server, QsoLogged message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
 
         /// <inheritdoc/>
-        /// <remarks>The default implementation removes the client and invokes the close callback if the client was tracked.</remarks>
+        /// <remarks>The default implementation removes the client and invokes the close callback when the sender matches the tracked endpoint.</remarks>
         public virtual Task HandleClosedMessageAsync(WsjtxUdpServer server, Close message, EndPoint endPoint, CancellationToken cancellationToken = default)
         {
-            if (ConnectedClients.TryRemove(message.Id, out WsjtxConnectedClient? target))
-                ClientClosedCallback?.Invoke(target);
+            WsjtxConnectedClient client;
+            lock (_clientTrackingLock)
+            {
+                var clients = ConnectedClients;
+                if (!clients.TryGetValue(message.Id, out var tracked) || !tracked.Endpoint.Equals(endPoint) ||
+                    !((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(new(message.Id, tracked)))
+                    return Task.CompletedTask;
 
-            return Task.CompletedTask;
+                client = tracked;
+            }
+
+            return ClientClosedCallback?.Invoke(client) ?? Task.CompletedTask;
         }
 
         /// <inheritdoc/>
         /// <remarks>The default implementation refreshes client tracking.</remarks>
-        public virtual Task HandleWSPRDecodeMessageAsync(WsjtxUdpServer server, WSPRDecode message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleWSPRDecodeMessageAsync(WsjtxUdpServer server, WSPRDecode message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
 
         /// <inheritdoc/>
         /// <remarks>The default implementation refreshes client tracking.</remarks>
-        public virtual Task HandleLoggedAdifMessageAsync(WsjtxUdpServer server, LoggedAdif message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleLoggedAdifMessageAsync(WsjtxUdpServer server, LoggedAdif message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
 
         /// <summary>
         /// Refreshes client tracking after an annotation message.
@@ -119,49 +109,62 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <param name="endPoint">The sender’s UDP endpoint.</param>
         /// <param name="cancellationToken">The token that signals cancellation of message handling.</param>
         /// <returns>A task that represents message handling.</returns>
-        public virtual Task HandleAnnotationInfoMessageAsync(WsjtxUdpServer server, AnnotationInfo message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
+        public virtual Task HandleAnnotationInfoMessageAsync(WsjtxUdpServer server, AnnotationInfo message, EndPoint endPoint, CancellationToken cancellationToken = default) =>
             AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
         #endregion
 
         #region Private Methods
         /// <summary>
-        /// Adds or updates a client to the list of communicating clients
+        /// Refreshes the sender and removes stale clients. Callback tasks are part of handler completion.
         /// </summary>
         /// <param name="clientId">The identifier carried in the client’s UDP messages.</param>
         /// <param name="endpoint">The client’s UDP endpoint.</param>
         /// <param name="status">The client’s latest status, when available.</param>
-        private void AddUpdateOrExpireClient(string clientId, EndPoint endpoint, Status? status = null)
+        private async Task AddUpdateOrExpireClient(string clientId, EndPoint endpoint, Status? status = null)
         {
             var clients = ConnectedClients;
-            while (true)
+            WsjtxConnectedClient? added = null;
+            lock (_clientTrackingLock)
             {
-                if (clients.TryGetValue(clientId, out var client))
+                while (true)
                 {
-                    client.Status = status ?? client.Status;
-                    client.LastCommunications = DateTime.UtcNow;
-                    break;
-                }
+                    if (clients.TryGetValue(clientId, out var client))
+                    {
+                        if (client.Endpoint.Equals(endpoint))
+                        {
+                            client.Status = status ?? client.Status;
+                            client.LastCommunications = DateTime.UtcNow;
+                        }
 
-                client = new WsjtxConnectedClient(clientId, endpoint, status);
-                if (clients.TryAdd(clientId, client))
-                {
-                    ClientConnectedCallback?.Invoke(client);
-                    break;
+                        break;
+                    }
+
+                    client = new WsjtxConnectedClient(clientId, endpoint, status);
+                    if (clients.TryAdd(clientId, client))
+                    {
+                        added = client;
+                        break;
+                    }
                 }
             }
 
-            // Enumerate live entries to avoid a snapshot on every packet. Remove only the entry observed.
+            if (added is not null && ClientConnectedCallback is { } connected)
+                await connected(added).ConfigureAwait(false);
+
+            var expiryInSeconds = ConnectedClientExpiryInSeconds;
             var now = DateTime.UtcNow;
             foreach (var entry in clients)
             {
-                if ((now - entry.Value.LastCommunications).TotalSeconds > ConnectedClientExpiryInSeconds &&
-                    ((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(entry))
+                lock (_clientTrackingLock)
                 {
-                    ClientExpiredCallback?.Invoke(entry.Value);
+                    // Check freshness and remove under the same lock used to refresh the record.
+                    if ((now - entry.Value.LastCommunications).TotalSeconds <= expiryInSeconds ||
+                        !((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(entry))
+                        continue;
                 }
+
+                if (ClientExpiredCallback is { } expired)
+                    await expired(entry.Value).ConfigureAwait(false);
             }
         }
         #endregion

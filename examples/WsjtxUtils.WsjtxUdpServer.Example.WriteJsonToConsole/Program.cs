@@ -44,7 +44,7 @@ try
     server.Start();
     await shutdown.Task;
     Console.WriteLine("Stopping the UDP server.");
-    server.Stop();
+    await server.StopAsync();
     Console.WriteLine("Exiting...");
 }
 finally

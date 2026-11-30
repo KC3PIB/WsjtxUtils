@@ -18,45 +18,83 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
     public class WsjtxUdpServerTests
     {
         [TestMethod]
-        [DataRow(false, false)]
-        [DataRow(false, true)]
-        [DataRow(true, false)]
-        public async Task ReceiveLoop_WhenHandlerFaults_LogsFaultAndDispatchesNextMessage(bool faultInline, bool bindAny)
+        [DataRow(false, false, false, false)]
+        [DataRow(false, true, false, false)]
+        [DataRow(false, false, true, false)]
+        [DataRow(true, false, false, false)]
+        [DataRow(true, false, false, true)]
+        public async Task ReceiveLoop_WhenHandlerFaults_CountsFailureAndContinuesDispatch(bool faultImmediately,
+            bool bindAny, bool differentPeer, bool throwSynchronously)
         {
             var failure = new InvalidOperationException("Handler failed.");
+            var firstMessage = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var pendingHandler = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondQueued = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var nextMessage = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var logger = new ErrorLogger();
             var handler = new Mock<IWsjtxUdpMessageHandler>();
             handler.SetupSequence(target => target.HandleHeartbeatMessageAsync(
                     It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(faultInline ? Task.FromException(failure) : pendingHandler.Task)
+                .Returns(() =>
+                {
+                    firstMessage.TrySetResult(true);
+                    if (throwSynchronously)
+                        throw failure;
+                    return faultImmediately ? Task.FromException(failure) : pendingHandler.Task;
+                })
                 .Returns(() =>
                 {
                     nextMessage.TrySetResult(true);
                     return Task.CompletedTask;
                 });
 
-            int port;
-            using (var portProbe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
-                port = ((IPEndPoint)portProbe.Client.LocalEndPoint!).Port;
-
-            var bindAddress = bindAny ? IPAddress.Any : IPAddress.Loopback;
-            using var server = new WsjtxUdpServer(handler.Object, bindAddress, port, logger: logger);
-            var destination = new IPEndPoint(IPAddress.Loopback, port);
+            var destination = GetLoopbackEndpoint();
+            var bindAddress = bindAny ? IPAddress.Any : destination.Address;
+            var admitted = 0;
+            using var server = new WsjtxUdpServer(handler.Object, bindAddress, destination.Port, logger: logger)
+            {
+                ReceiveDiagnostics = new UdpReceiveDiagnostics
+                {
+                    MessageQueued = (_, _) =>
+                    {
+                        if (++admitted == 2)
+                            secondQueued.TrySetResult(true);
+                    }
+                }
+            };
             using var sender = new UdpClient();
+            using var otherSender = new UdpClient();
             var datagram = HeartbeatMessage.ToArray();
             server.Start();
+            try
+            {
+                sender.Send(datagram, datagram.Length, destination);
+                await CompleteWithinTimeout(firstMessage.Task);
+                (differentPeer ? otherSender : sender).Send(datagram, datagram.Length, destination);
+                await CompleteWithinTimeout(secondQueued.Task);
 
-            sender.Send(datagram, datagram.Length, destination);
-            sender.Send(datagram, datagram.Length, destination);
-            Assert.AreSame(nextMessage.Task, await Task.WhenAny(nextMessage.Task, Task.Delay(3000)));
+                if (!faultImmediately)
+                {
+                    if (differentPeer)
+                        await CompleteWithinTimeout(nextMessage.Task);
+                    else
+                        Assert.IsFalse(nextMessage.Task.IsCompleted);
 
-            if (!faultInline)
-                pendingHandler.SetException(failure);
+                    pendingHandler.SetException(failure);
+                }
 
-            Assert.AreSame(logger.Error.Task, await Task.WhenAny(logger.Error.Task, Task.Delay(3000)));
-            Assert.AreSame(failure, (await logger.Error.Task).GetBaseException());
+                await CompleteWithinTimeout(logger.Error.Task);
+                await CompleteWithinTimeout(nextMessage.Task);
+                Assert.AreSame(failure, (await logger.Error.Task).GetBaseException());
+            }
+            finally
+            {
+                pendingHandler.TrySetResult(true);
+                await CompleteWithinTimeout(server.StopAsync());
+            }
+
+            Assert.AreEqual(1L, server.ReceiveDiagnostics!.DispatchFailures);
+            Assert.AreEqual(1L, server.ReceiveDiagnostics.Dispatched);
         }
 
         [TestMethod]
@@ -193,6 +231,53 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             Assert.IsFalse(jtdx.HasSpecialOperationMode);
             Assert.AreEqual(selectPeerLayout ? true : (bool?)null, jtdx.JtdxTxFirst);
             await CompleteWithinTimeout(server.StopAsync());
+        }
+
+        [TestMethod]
+        [DataRow(1)]
+        [DataRow(512)]
+        public async Task ReceiveLoop_OversizedHeartbeatPrefix_RejectsItAndAcceptsExactLimit(int extraBytes)
+        {
+            var endpoint = GetLoopbackEndpoint();
+            using var sender = new UdpClient(AddressFamily.InterNetwork);
+            var handler = new Mock<IWsjtxUdpMessageHandler>();
+            var accepted = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            handler.Setup(target => target.HandleHeartbeatMessageAsync(
+                    It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
+                .Returns((WsjtxUdpServer _, Heartbeat message, EndPoint _, CancellationToken _) =>
+                {
+                    if (message.Id == "valid")
+                        accepted.TrySetResult(message.Id);
+                    return Task.CompletedTask;
+                });
+
+            var valid = new byte[128];
+            var length = new Heartbeat("valid", "3.2.0", "test").WriteMessageTo(valid);
+            var oversized = new byte[length + extraBytes];
+            Assert.AreEqual(length, new Heartbeat("large", "3.2.0", "test").WriteMessageTo(oversized));
+            var diagnostics = new UdpReceiveDiagnostics();
+            using var server = new WsjtxUdpServer(handler.Object, endpoint.Address, endpoint.Port, length)
+            {
+                ReceiveDiagnostics = diagnostics
+            };
+
+            server.Start();
+            try
+            {
+                await sender.SendAsync(oversized, oversized.Length, endpoint);
+                await sender.SendAsync(valid, length, endpoint);
+                await CompleteWithinTimeout(accepted.Task);
+            }
+            finally
+            {
+                await CompleteWithinTimeout(server.StopAsync());
+            }
+
+            Assert.AreEqual(1L, diagnostics.OversizedDatagrams + diagnostics.OversizedReceiveErrors);
+            Assert.AreEqual(1L, diagnostics.Dispatched);
+            handler.Verify(target => target.HandleHeartbeatMessageAsync(
+                It.IsAny<WsjtxUdpServer>(), It.Is<Heartbeat>(message => message.Id == "large"),
+                It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         private static IPEndPoint GetLoopbackEndpoint()
