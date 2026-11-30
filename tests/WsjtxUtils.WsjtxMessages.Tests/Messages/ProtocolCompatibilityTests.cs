@@ -9,19 +9,22 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
     public class ProtocolCompatibilityTests
     {
         [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
-        public void Status_WithJtdxProfile_PreservesSignedOffsetsAndTransmitFirst(bool txFirst)
+        [DataRow(false, 125, 250)]
+        [DataRow(true, 125, 250)]
+        [DataRow(false, -125, -250)]
+        [DataRow(true, -125, -250)]
+        public void Status_WithJtdxProfile_ReadsOffsetsAsUnsignedAndPreservesTransmitFirst(
+            bool txFirst, int rxOffset, int txOffset)
         {
             var datagram = StatusTests.StatusMessageNotTxing.Slice(0, 106).ToArray();
-            BinaryPrimitives.WriteInt32BigEndian(datagram.AsSpan(63), -125);
-            BinaryPrimitives.WriteInt32BigEndian(datagram.AsSpan(67), -250);
+            BinaryPrimitives.WriteInt32BigEndian(datagram.AsSpan(63), rxOffset);
+            BinaryPrimitives.WriteInt32BigEndian(datagram.AsSpan(67), txOffset);
             datagram[105] = txFirst ? (byte)1 : (byte)0;
 
             var status = (Status)((Memory<byte>)datagram).DeserializeWsjtxMessage(isJtdx: true)!;
 
-            Assert.AreEqual((int?)-125, status.JtdxRxOffsetFrequencyHz);
-            Assert.AreEqual((int?)-250, status.JtdxTxOffsetFrequencyHz);
+            Assert.AreEqual(unchecked((uint)rxOffset), status.RXOffsetFrequencyHz);
+            Assert.AreEqual(unchecked((uint)txOffset), status.TXOffsetFrequencyHz);
             Assert.AreEqual((bool?)txFirst, status.JtdxTxFirst);
             Assert.AreEqual(SpecialOperationMode.NONE, status.SpecialOperationMode);
             Assert.IsFalse(status.HasSpecialOperationMode);
@@ -43,7 +46,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
             Assert.AreEqual(wsjtx.RXOffsetFrequencyHz, automatic.RXOffsetFrequencyHz);
             Assert.IsFalse(automatic.HasSpecialOperationMode);
             Assert.IsNull(automatic.JtdxTxFirst);
-            Assert.IsNull(automatic.JtdxRxOffsetFrequencyHz);
+            Assert.AreEqual(wsjtx.TXOffsetFrequencyHz, automatic.TXOffsetFrequencyHz);
             Assert.IsTrue(wsjtx.HasSpecialOperationMode);
             Assert.AreEqual(expectedWsjtxMode, wsjtx.SpecialOperationMode);
         }

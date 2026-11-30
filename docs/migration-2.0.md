@@ -42,6 +42,10 @@ The server now awaits each handler before invoking the next message for the same
 
 The base handler tracks one endpoint per client ID. Give clients distinct IDs if they need separate tracking records. An endpoint can claim an ID after its previous record closes or expires. Treat the public tracking records as read-only while the server runs.
 
+## Read Status offsets
+
+Use `RXOffsetFrequencyHz` and `TXOffsetFrequencyHz` for both WSJT-X and JTDX. If you used the JTDX-specific signed offset properties in an earlier 2.0 release candidate, switch to these shared unsigned properties.
+
 ## Shut down and cancel sends
 
 Use `await server.StopAsync()` when shutdown must wait for the receive loop and dispatched handlers. Call it outside handlers, and have handlers honor their cancellation token. The synchronous `Stop()` waits up to one second. If the receive loop fails unexpectedly, `StopAsync()` reports the failure after draining accepted work. Wait for shutdown to finish before restarting. On .NET Framework 4.8, shutdown closes the socket to interrupt a pending receive, and restarting binds a new socket.
