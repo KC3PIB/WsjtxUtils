@@ -37,7 +37,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             Heartbeat message = new("WSJT-X", "2.4.0", "c19d62");
 
-            // Allocate memory and write the message
             var buffer = new byte[HeartbeatMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -57,7 +56,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 Revision = "c19d62"
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[HeartbeatMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

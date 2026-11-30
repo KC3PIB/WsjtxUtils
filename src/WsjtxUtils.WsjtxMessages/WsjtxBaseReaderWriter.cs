@@ -20,7 +20,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// <summary>
         /// Constructor for base message readers and writers
         /// </summary>
-        /// <param name="buffer"></param>
+        /// <param name="buffer">The memory used for reading or writing the datagram.</param>
         protected WsjtxBaseReaderWriter(Memory<byte> buffer)
         {
             this.buffer = buffer;
@@ -40,7 +40,7 @@ namespace WsjtxUtils.WsjtxMessages
         /// Set the index into the underlying array
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Exception thrown if the position is out of range given the buffer size</exception>
-        /// <param name="position"></param>
+        /// <param name="position">The zero-based byte offset within the buffer.</param>
         private void SetPostion(int position)
         {
             if (position < 0 || position > buffer.Length)

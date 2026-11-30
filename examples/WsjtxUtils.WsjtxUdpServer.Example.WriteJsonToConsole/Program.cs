@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using WsjtxUtils.WsjtxUdpServer;
 using WsjtxUtils.WsjtxUdpServer.Example.WriteJsonToConsole;
 
-// parse command line for server address and port
 IPAddress address = args.Length >= 1
     ? IPAddress.Parse(args[0])
     : IPAddress.Loopback;
@@ -13,7 +12,6 @@ int port = args.Length >= 2
     ? int.Parse(args[1])
     : 2237;
 
-// build a Console logger factory
 using var loggerFactory = LoggerFactory.Create(builder =>
 {
     builder
@@ -26,13 +24,11 @@ using var loggerFactory = LoggerFactory.Create(builder =>
         .SetMinimumLevel(LogLevel.Debug);
 });
 
-// create a strongly‐typed logger for WsjtxUdpServer
 ILogger<WsjtxUdpServer> logger =
     loggerFactory.CreateLogger<WsjtxUdpServer>();
 
 IWsjtxUdpMessageHandler messageHandler = new WriteMessageToConsoleAsJsonHandler();
 
-// setup and start the WSJT-X UDP server
 using var server = new WsjtxUdpServer(
     messageHandler,
     address,
@@ -48,7 +44,7 @@ try
     server.Start();
     await shutdown.Task;
     Console.WriteLine("Stopping the UDP server.");
-    server.Stop();
+    await server.StopAsync();
     Console.WriteLine("Exiting...");
 }
 finally

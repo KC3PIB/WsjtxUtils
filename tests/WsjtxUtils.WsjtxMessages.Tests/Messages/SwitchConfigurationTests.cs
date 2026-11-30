@@ -20,7 +20,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 ConfigurationName = "Default"
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[SwitchConfigurationMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -34,7 +33,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             SwitchConfiguration message = new("WSJT-X", "Default");
 
-            // Allocate memory and write the message
             var buffer = new byte[SwitchConfigurationMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Buffers;
-using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -13,8 +13,12 @@ using WsjtxUtils.WsjtxMessages.Messages;
 namespace WsjtxUtils.WsjtxUdpServer
 {
     /// <summary>
-    /// A UDP server for WSJT-X clients
+    /// Receives UDP messages from WSJT-X clients and dispatches them through a bounded queue.
     /// </summary>
+    /// <remarks>
+    /// Messages from the same sender endpoint and client ID are handled in receive order.
+    /// Handlers for different clients may run concurrently.
+    /// </remarks>
     public class WsjtxUdpServer : IDisposable
     {
         /// <summary>
@@ -26,6 +30,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// Size of the datagram buffers in bytes
         /// </summary>
         private readonly int _datagramBufferSize;
+        private readonly int _socketReceiveBufferSize;
+        private readonly int _dispatchQueueCapacity;
+        private readonly int _maxConcurrentHandlers;
 
         /// <summary>
         /// The socket used for communications
@@ -60,6 +67,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// </summary>
         private Task? _handleDatagramsTask;
 
+        // Set before Start and read after StopAsync.
+        internal UdpReceiveDiagnostics? ReceiveDiagnostics { get; set; }
+
         /// <summary>
         /// Get whether this object has been disposed.
         /// </summary>
@@ -71,7 +81,12 @@ namespace WsjtxUtils.WsjtxUdpServer
         public bool IsMulticast { get; private set; }
 
         /// <summary>
-        /// Is the server currently running
+        /// The effective socket receive buffer in bytes after the operating system applies its limits.
+        /// </summary>
+        public int SocketReceiveBufferSize { get; private set; }
+
+        /// <summary>
+        /// Whether the server is running or draining accepted messages during shutdown.
         /// </summary>
         public bool IsRunning => _isRunning;
 
@@ -90,15 +105,39 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <param name="wsjtxUdpMessageHandler">The handler invoked for each decoded message.</param>
         /// <param name="address">The local address to bind (use a multicast address to auto-subscribe).</param>
         /// <param name="port">UDP port to listen on. Defaults to 2237.</param>
-        /// <param name="datagramBufferSize">Size of the reception buffer in bytes.</param>
+        /// <param name="datagramBufferSize">Maximum accepted UDP datagram size in bytes.</param>
         /// <param name="logger">Optional logger; if null, a no-op logger is used.</param>
         public WsjtxUdpServer(IWsjtxUdpMessageHandler wsjtxUdpMessageHandler, IPAddress address, int port = 2237,
             int datagramBufferSize = DefaultMtu, ILogger<WsjtxUdpServer>? logger = null)
+            : this(new WsjtxUdpReceiveOptions(), wsjtxUdpMessageHandler, address, port, datagramBufferSize, logger)
         {
-            // set the message handling object
+        }
+
+        /// <summary>Creates a UDP server with explicit receive options.</summary>
+        /// <param name="receiveOptions">The receive settings for the lifetime of the server.</param>
+        /// <param name="wsjtxUdpMessageHandler">The handler invoked for decoded messages.</param>
+        /// <param name="address">The local address or multicast group.</param>
+        /// <param name="port">The local UDP port.</param>
+        /// <param name="datagramBufferSize">Maximum accepted UDP datagram size in bytes.</param>
+        /// <param name="logger">The optional logger.</param>
+        public WsjtxUdpServer(WsjtxUdpReceiveOptions receiveOptions, IWsjtxUdpMessageHandler wsjtxUdpMessageHandler,
+            IPAddress address, int port = 2237, int datagramBufferSize = DefaultMtu,
+            ILogger<WsjtxUdpServer>? logger = null)
+        {
+            if (receiveOptions is null)
+                throw new ArgumentNullException(nameof(receiveOptions));
+            if (wsjtxUdpMessageHandler is null)
+                throw new ArgumentNullException(nameof(wsjtxUdpMessageHandler));
+            if (address is null)
+                throw new ArgumentNullException(nameof(address));
+            if (datagramBufferSize < 1)
+                throw new ArgumentOutOfRangeException(nameof(datagramBufferSize));
+
+            _socketReceiveBufferSize = receiveOptions.SocketReceiveBufferSize;
+            _dispatchQueueCapacity = receiveOptions.DispatchQueueCapacity;
+            _maxConcurrentHandlers = receiveOptions.MaxConcurrentHandlers;
             _messageHandler = wsjtxUdpMessageHandler;
 
-            // size of the buffers to allocate for reading/writing
             _datagramBufferSize = datagramBufferSize;
 
             _logger = logger ?? NullLogger<WsjtxUdpServer>.Instance;
@@ -146,7 +185,7 @@ namespace WsjtxUtils.WsjtxUdpServer
                 _isRunning = true;
                 var socket = _socket;
                 var token = suppliedToken ?? _cancellationTokenSource.Token;
-                _handleDatagramsTask = Task.Run(() => HandleDatagramLoopAsync(socket, token));
+                _handleDatagramsTask = Task.Run(() => RunReceiveAsync(socket, token));
             }
         }
 
@@ -168,15 +207,15 @@ namespace WsjtxUtils.WsjtxUdpServer
         }
 
         /// <summary>
-        /// Stops receiving datagrams and waits for all dispatched message handlers to finish.
+        /// Stops receiving datagrams and waits for accepted messages and their handlers to finish.
         /// Concurrent callers share the same shutdown. Restart after shutdown completes.
         /// </summary>
         /// <remarks>
-        /// Handlers receive cancellation and should return promptly. Await shutdown outside a message handler
-        /// so shutdown can wait for that handler. On .NET Framework 4.8 the socket closes during shutdown
-        /// to interrupt an idle receive, and <see cref="Start"/> binds a new socket.
+        /// Queued messages are passed to handlers with cancellation already requested. Handlers should return promptly.
+        /// Await shutdown outside message handlers so shutdown can wait for them. On .NET Framework 4.8, shutdown closes
+        /// the socket to interrupt an idle receive. <see cref="Start"/> binds a new socket when restarting.
         /// </remarks>
-        /// <returns>A task that completes after the receive loop and dispatched handlers finish.</returns>
+        /// <returns>A task that completes after the receive loop and dispatched handlers finish, and propagates receive failures.</returns>
         public Task StopAsync()
         {
             lock (_lifecycleLock)
@@ -228,9 +267,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Send a WSJT-X message to the specified endpoint
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="remoteEndpoint"></param>
-        /// <param name="message"></param>
+        /// <typeparam name="T">The type of message accepted by a WSJT-X client.</typeparam>
+        /// <param name="remoteEndpoint">The destination UDP endpoint.</param>
+        /// <param name="message">The message to serialize and send to the client.</param>
         /// <returns>The number of bytes sent</returns>
         public int SendMessageTo<T>(EndPoint remoteEndpoint, T message) where T : WsjtxMessage, IWsjtxDirectionIn
         {
@@ -253,9 +292,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <summary>
         /// Send a WSJT-X message to the specified endpoint
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="remoteEndpoint"></param>
-        /// <param name="message"></param>
+        /// <typeparam name="T">The type of message accepted by a WSJT-X client.</typeparam>
+        /// <param name="remoteEndpoint">The destination UDP endpoint.</param>
+        /// <param name="message">The message to serialize and send to the client.</param>
         /// <param name="cancellationToken">A token that cancels the send. On .NET Framework 4.8 it is checked before submitting the send.</param>
         /// <returns>The number of bytes sent.</returns>
         public async ValueTask<int> SendMessageToAsync<T>(EndPoint remoteEndpoint, T message,
@@ -325,6 +364,9 @@ namespace WsjtxUtils.WsjtxUdpServer
             {
                 socket.ExclusiveAddressUse = false;
                 socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                if (_socketReceiveBufferSize > 0 && _socketReceiveBufferSize > socket.ReceiveBufferSize)
+                    RequestReceiveBuffer(socket);
+
                 socket.Bind(LocalEndpoint);
 
                 if (IsMulticast && isIPv4)
@@ -332,6 +374,7 @@ namespace WsjtxUtils.WsjtxUdpServer
                 else if (IsMulticast)
                     socket.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.AddMembership,
                         new IPv6MulticastOption(address, address.ScopeId));
+                SocketReceiveBufferSize = socket.ReceiveBufferSize;
                 return socket;
             }
             catch
@@ -341,17 +384,56 @@ namespace WsjtxUtils.WsjtxUdpServer
             }
         }
 
-        /// <summary>
-        /// Process incoming datagrams
-        /// </summary>
-        private async Task HandleDatagramLoopAsync(Socket socket, CancellationToken cancellationToken)
+        private void RequestReceiveBuffer(Socket socket)
         {
-            var datagramBuffer = new byte[_datagramBufferSize];
-            List<Task>? pendingHandlers = null;
+            try
+            {
+                socket.ReceiveBufferSize = _socketReceiveBufferSize;
+            }
+            catch (SocketException exception) when (exception.SocketErrorCode is SocketError.NoBufferSpaceAvailable
+                                                         or SocketError.InvalidArgument or SocketError.ProtocolOption
+                                                         or SocketError.OperationNotSupported or SocketError.AccessDenied)
+            {
+                _logger.LogWarning(exception,
+                    "The OS rejected the requested UDP receive buffer of {RequestedBytes} bytes; using {EffectiveBytes} bytes.",
+                    _socketReceiveBufferSize, socket.ReceiveBufferSize);
+            }
+        }
+
+        private async Task RunReceiveAsync(Socket socket, CancellationToken cancellationToken)
+        {
+            var diagnostics = ReceiveDiagnostics;
+            using var queue = new OrderedUdpDispatchQueue(_dispatchQueueCapacity, _maxConcurrentHandlers, diagnostics);
+            Func<WsjtxMessage, EndPoint, Task> dispatch = (message, endpoint) =>
+                DispatchQueuedMessageAsync(message, endpoint, diagnostics, cancellationToken);
+            var workers = new Task[_maxConcurrentHandlers];
+            for (var index = 0; index < workers.Length; index++)
+                workers[index] = queue.DrainAsync(dispatch);
+
+            try
+            {
+                await HandleDatagramLoopAsync(socket, diagnostics, queue, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                queue.Complete();
+                await Task.WhenAll(workers).ConfigureAwait(false);
+            }
+        }
+
+        private async Task HandleDatagramLoopAsync(Socket socket, UdpReceiveDiagnostics? diagnostics,
+            OrderedUdpDispatchQueue queue, CancellationToken cancellationToken)
+        {
+            // A sentinel byte distinguishes a packet at the limit from an oversized packet on sockets that truncate.
+            var receiveLimit = Math.Min(_datagramBufferSize, ushort.MaxValue);
+            var datagramBuffer = new byte[receiveLimit + 1];
+            var reportedQueueSaturation = false;
+            if (diagnostics is not null)
+                diagnostics.SocketReceiveBufferBytes = SocketReceiveBufferSize;
 
             while (!IsDisposed && !cancellationToken.IsCancellationRequested)
             {
-                // wait for and read the next datagram into the buffer
+                var processingDatagram = false;
                 try
                 {
 #if NETFRAMEWORK
@@ -365,64 +447,65 @@ namespace WsjtxUtils.WsjtxUdpServer
                     if (IsDisposed || cancellationToken.IsCancellationRequested)
                         break;
 
-                    // check that we actually read some data
+                    processingDatagram = true;
+                    if (diagnostics is not null)
+                        diagnostics.Received++;
                     if (result.ReceivedBytes <= 0)
                     {
-                        _logger?.LogWarning("No data was read from socket for endpoint {RemoteEndpoint}, skipping.",
+                        if (diagnostics is not null)
+                            diagnostics.Rejected++;
+                        _logger.LogWarning("No data was read from socket for endpoint {RemoteEndpoint}, skipping.",
                             result.RemoteEndPoint);
                         continue;
                     }
 
-                    // extract the framed packet based on the number of bytes that were read
+                    if (result.ReceivedBytes > receiveLimit)
+                    {
+                        if (diagnostics is not null)
+                        {
+                            diagnostics.Rejected++;
+                            diagnostics.OversizedDatagrams++;
+                        }
+
+                        _logger.LogWarning("UDP datagram from {RemoteEndpoint} exceeds the {ReceiveLimit}-byte receive limit.",
+                            result.RemoteEndPoint, receiveLimit);
+                        continue;
+                    }
+
+                    var receivedAt = diagnostics?.DatagramDecoded is null ? 0 : Stopwatch.GetTimestamp();
                     var frame = datagramBuffer.AsMemory(0, result.ReceivedBytes);
-                    var peerSelector = IsJtdxPeer;
-                    var message = peerSelector is null
-                        ? frame.DeserializeWsjtxMessage()
-                        : frame.DeserializeWsjtxMessage(peerSelector(result.RemoteEndPoint));
+                    var outcome = WsjtxMessageExtensions.DecodeDatagram(frame, IsJtdxPeer?.Invoke(result.RemoteEndPoint),
+                        out var message);
+                    if (outcome == DatagramDecodeResult.Unsupported)
+                    {
+                        if (diagnostics is not null)
+                            Interlocked.Increment(ref diagnostics.Unsupported);
+                        continue;
+                    }
+
                     if (message is null)
                     {
-                        _logger?.LogWarning("Received invalid or null WSJT-X frame from {RemoteEndpoint}, skipping.",
-                            result.RemoteEndPoint);
+                        if (diagnostics is not null)
+                            diagnostics.Rejected++;
                         continue;
                     }
 
-                    // get the correct handler for the given message type
-                    var messageHandlingTask = message.MessageType switch
+                    diagnostics?.DatagramDecoded?.Invoke(message, receivedAt);
+                    var endpoint = (IPEndPoint)result.RemoteEndPoint;
+                    if (!queue.TryEnqueue(message, endpoint))
                     {
-                        MessageType.Clear => _messageHandler.HandleClearMessageAsync(this, (Clear)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        MessageType.Close => _messageHandler.HandleClosedMessageAsync(this, (Close)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        MessageType.Decode => _messageHandler.HandleDecodeMessageAsync(this, (Decode)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        MessageType.Heartbeat => _messageHandler.HandleHeartbeatMessageAsync(this, (Heartbeat)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        MessageType.LoggedADIF => _messageHandler.HandleLoggedAdifMessageAsync(this,
-                            (LoggedAdif)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        MessageType.QSOLogged => _messageHandler.HandleQsoLoggedMessageAsync(this, (QsoLogged)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        MessageType.Status => _messageHandler.HandleStatusMessageAsync(this, (Status)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        MessageType.WSPRDecode => _messageHandler.HandleWSPRDecodeMessageAsync(this,
-                            (WSPRDecode)message,
-                            result.RemoteEndPoint, cancellationToken),
-                        _ => null // no handler for unsupported messages
-                    };
+                        if (!reportedQueueSaturation)
+                        {
+                            reportedQueueSaturation = true;
+                            _logger.LogWarning("UDP dispatch queue reached capacity {DispatchQueueCapacity}; waiting for space.",
+                                _dispatchQueueCapacity);
+                        }
 
-                    if (messageHandlingTask != null && messageHandlingTask.Status != TaskStatus.RanToCompletion)
-                    {
-                        var observedHandler = ObserveHandlerAsync(messageHandlingTask, message.MessageType);
-                        if (!observedHandler.IsCompleted)
-                        {
-                            pendingHandlers ??= new List<Task>();
-                            pendingHandlers.RemoveAll(static task => task.IsCompleted);
-                            pendingHandlers.Add(observedHandler);
-                        }
-                        else
-                        {
-                            await observedHandler.ConfigureAwait(false);
-                        }
+                        if (diagnostics is not null)
+                            diagnostics.QueueSaturations++;
+
+                        // Finish admitting the datagram already read when shutdown is requested.
+                        await queue.EnqueueAsync(message, endpoint).ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -437,45 +520,101 @@ namespace WsjtxUtils.WsjtxUdpServer
                 {
                     break;
                 }
-                catch (SocketException socketException)
+                catch (SocketException exception) when (!processingDatagram && exception.SocketErrorCode == SocketError.MessageSize)
                 {
-                    _logger?.LogWarning("A socketException occured with: {ExceptionMessage}", socketException.Message);
+                    if (diagnostics is not null)
+                        diagnostics.OversizedReceiveErrors++;
+                }
+                catch (SocketException exception) when (!processingDatagram && exception.SocketErrorCode is
+                    SocketError.Interrupted or SocketError.ConnectionReset or SocketError.ConnectionRefused)
+                {
+                    if (diagnostics is not null)
+                        diagnostics.OtherReceiveErrors++;
+
+                    _logger.LogWarning(exception, "Retrying UDP receive after socket error {SocketError}.", exception.SocketErrorCode);
+                    // A persistent retryable failure must not spin on the receive thread.
+                    await Task.Delay(100).ConfigureAwait(false);
                 }
                 catch (Exception exception)
                 {
-                    _logger?.LogError(exception, "Unexpected error in receive loop");
+                    if (diagnostics is not null)
+                    {
+                        if (processingDatagram)
+                            diagnostics.Rejected++;
+                        else
+                            diagnostics.OtherReceiveErrors++;
+                    }
+
+                    _logger.LogError(exception, "The UDP receive loop stopped after an unexpected failure.");
+                    throw;
                 }
             }
-
-            if (pendingHandlers is not null)
-                await Task.WhenAll(pendingHandlers).ConfigureAwait(false);
         }
 
-        private async Task ObserveHandlerAsync(Task handler, MessageType messageType)
+        private async Task DispatchQueuedMessageAsync(WsjtxMessage message, EndPoint endpoint,
+            UdpReceiveDiagnostics? diagnostics, CancellationToken cancellationToken)
         {
+            Task? handler = null;
             try
             {
+                handler = DispatchMessage(message, endpoint, cancellationToken);
+                if (handler is null)
+                {
+                    if (diagnostics is not null)
+                        Interlocked.Increment(ref diagnostics.Unsupported);
+                    return;
+                }
+
                 await handler.ConfigureAwait(false);
+                if (diagnostics is not null)
+                    Interlocked.Increment(ref diagnostics.Dispatched);
             }
-            catch (OperationCanceledException) when (handler.IsCanceled)
+            catch (OperationCanceledException) when (handler?.IsCanceled == true || cancellationToken.IsCancellationRequested)
             {
-                // A canceled handler has finished and does not need to be reported as a fault.
+                if (diagnostics is not null)
+                    Interlocked.Increment(ref diagnostics.DispatchFailures);
             }
             catch (Exception exception)
             {
-                _logger.LogError(exception, "Handler for {MessageType} threw an exception", messageType);
+                if (diagnostics is not null)
+                    Interlocked.Increment(ref diagnostics.DispatchFailures);
+                _logger.LogError(exception, "Handler for {MessageType} failed.", message.MessageType);
             }
         }
+
+        private Task? DispatchMessage(WsjtxMessage message, EndPoint remoteEndpoint, CancellationToken cancellationToken) =>
+            message.MessageType switch
+            {
+                MessageType.Clear => _messageHandler.HandleClearMessageAsync(this, (Clear)message,
+                    remoteEndpoint, cancellationToken),
+                MessageType.Close => _messageHandler.HandleClosedMessageAsync(this, (Close)message,
+                    remoteEndpoint, cancellationToken),
+                MessageType.Decode => _messageHandler.HandleDecodeMessageAsync(this, (Decode)message,
+                    remoteEndpoint, cancellationToken),
+                MessageType.Heartbeat => _messageHandler.HandleHeartbeatMessageAsync(this, (Heartbeat)message,
+                    remoteEndpoint, cancellationToken),
+                MessageType.LoggedADIF => _messageHandler.HandleLoggedAdifMessageAsync(this,
+                    (LoggedAdif)message,
+                    remoteEndpoint, cancellationToken),
+                MessageType.QSOLogged => _messageHandler.HandleQsoLoggedMessageAsync(this, (QsoLogged)message,
+                    remoteEndpoint, cancellationToken),
+                MessageType.Status => _messageHandler.HandleStatusMessageAsync(this, (Status)message,
+                    remoteEndpoint, cancellationToken),
+                MessageType.WSPRDecode => _messageHandler.HandleWSPRDecodeMessageAsync(this,
+                    (WSPRDecode)message,
+                    remoteEndpoint, cancellationToken),
+                _ => null
+            };
 
         #endregion
 
         #region Static Methods
 
         /// <summary>
-        /// Determine if the address is a multicast group
+        /// Checks whether an IP address is multicast.
         /// </summary>
-        /// <param name="address"></param>
-        /// <returns></returns>
+        /// <param name="address">The IP address to examine.</param>
+        /// <returns>Whether the address belongs to an IPv4 or IPv6 multicast range.</returns>
         public static bool IsAddressMulticast(IPAddress address)
         {
             if (address.IsIPv6Multicast)

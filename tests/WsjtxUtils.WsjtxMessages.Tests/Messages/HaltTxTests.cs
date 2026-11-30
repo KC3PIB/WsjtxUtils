@@ -20,7 +20,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 AutoTxOnly = true
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[HaltTxMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -34,7 +33,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             HaltTx message = new("WSJT-X", true);
 
-            // Allocate memory and write the message
             var buffer = new byte[HaltTxMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

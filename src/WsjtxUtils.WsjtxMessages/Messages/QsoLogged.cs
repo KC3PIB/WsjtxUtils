@@ -134,9 +134,7 @@ namespace WsjtxUtils.WsjtxMessages.Messages
         public string? ReceiveFrequency { get; set; }
 
         #region IWsjtxDirectionOut
-        /// <summary>
-        ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
-        /// </summary>
+        /// <inheritdoc/>
         /// <param name="messageReader">The reader positioned at the start of the datagram.</param>
         public override void ReadMessage(WsjtxMessageReader messageReader)
         {

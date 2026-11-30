@@ -11,7 +11,7 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
         /// <summary>
         /// Decoded WSJT-X QSO
         /// </summary>
-        /// <param name="decode"></param>
+        /// <param name="decode">The decoded transmission that supplies the source fields.</param>
         public WsjtxQso(Decode decode) : this(decode, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty)
         {
         }
@@ -19,12 +19,12 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
         /// <summary>
         /// Decoded WSJT-X QSO
         /// </summary>
-        /// <param name="decode"></param>
-        /// <param name="callingModifier"></param>
-        /// <param name="dxCallsign"></param>
-        /// <param name="deCallsign"></param>
-        /// <param name="gridSquare"></param>
-        /// <param name="report"></param>
+        /// <param name="decode">The decoded transmission that supplies the source fields.</param>
+        /// <param name="callingModifier">The modifier in a directed CQ, if present.</param>
+        /// <param name="dxCallsign">The addressed station’s callsign, if known.</param>
+        /// <param name="deCallsign">The transmitting station’s callsign, if known.</param>
+        /// <param name="gridSquare">The Maidenhead locator.</param>
+        /// <param name="report">The signal report or exchange text, if present.</param>
         public WsjtxQso(Decode decode, string callingModifier, string dxCallsign, string deCallsign, string gridSquare, string report)
         {
             Source = decode;

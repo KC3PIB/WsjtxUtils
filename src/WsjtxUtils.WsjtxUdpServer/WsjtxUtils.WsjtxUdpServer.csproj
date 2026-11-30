@@ -35,6 +35,7 @@
 
   <ItemGroup Condition=" '$(TargetFramework)' == 'net48' ">
     <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
+    <PackageReference Include="System.Threading.Channels" Version="10.0.13" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,6 +46,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WsjtxUtils.WsjtxMessages\WsjtxUtils.WsjtxMessages.csproj" />
+    <InternalsVisibleTo Include="WsjtxUtils.WsjtxUdpServer.Tests" />
   </ItemGroup>
 
   <ItemGroup>

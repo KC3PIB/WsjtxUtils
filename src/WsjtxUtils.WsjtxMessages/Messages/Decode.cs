@@ -66,10 +66,10 @@
         public bool OffAir { get; set; }
 
         /// <summary>
-        /// Convert the mode notation into a more friendly mode string
+        /// Returns the mode name for the received UDP mode marker.
         /// </summary>
-        /// <remarks>https://physics.princeton.edu/pulsar/k1jt/wsjtx-doc/wsjtx-main-2.5.4.html#_decoded_lines</remarks>
-        /// <returns></returns>
+        /// <remarks>JT4 and JT65 markers can include a sync character. <see cref="Mode"/> retains the raw marker.</remarks>
+        /// <returns>The recognized mode name, or an empty string for an unknown marker.</returns>
         public string DecodeModeNotationsToString()
         {
             return Mode switch
@@ -77,9 +77,9 @@
                 "`" => "FST4",
                 "+" => "FT4",
                 "~" => "FT8",
-                "$" => "JT4",
+                "$" or "$*" or "$#" => "JT4",
                 "@" => "JT9",
-                "#" => "JT65",
+                "#" or "#*" or "##" => "JT65",
                 ":" => "Q65",
                 "&" => "MSK144",
                 _ => string.Empty
@@ -87,10 +87,8 @@
         }
 
         #region IWsjtxDirectionOut
-        /// <summary>
-        ///  Using the <see cref="WsjtxMessageReader"/>, deserialize the values to the current message
-        /// </summary>
-        /// <param name="messageReader"></param>
+        /// <inheritdoc/>
+        /// <param name="messageReader">The reader positioned at the start of the datagram.</param>
         public override void ReadMessage(WsjtxMessageReader messageReader)
         {
             base.ReadMessage(messageReader);

@@ -45,3 +45,6 @@ finally
         // The GPS example stops its polling delay when cancellation is requested.
     }
 }
+
+using var rebound = new UdpClient(endpoint);
+Console.WriteLine("The GPS example released its UDP port after shutdown.");

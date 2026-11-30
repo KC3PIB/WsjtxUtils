@@ -26,6 +26,8 @@ var reply = (Heartbeat?)client.Receive(ref sender).AsMemory().DeserializeWsjtxMe
 if (reply?.Id != expected.Id || reply.Version != "server")
     throw new InvalidOperationException("The packaged UDP server did not return the expected heartbeat.");
 
+await server.StopAsync();
+
 Console.WriteLine($"NuGet heartbeat round trip passed on runtime {Environment.Version}.");
 
 sealed class ReplyHandler : WsjtxUdpServerBaseAsyncMessageHandler

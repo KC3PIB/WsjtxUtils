@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers.Binary;
 using WsjtxUtils.WsjtxMessages.Messages;
 
 namespace WsjtxUtils.WsjtxMessages
@@ -14,32 +15,32 @@ namespace WsjtxUtils.WsjtxMessages
         /// <param name="messageType">The type of WSJT-X message</param>
         /// <exception cref="ArgumentException">Exception thrown if the <see cref="MessageType"/> is an unknown message type</exception>
         /// <returns>A default WSJT-X message</returns>
-        public static WsjtxMessage? CreateDefaultMessage(this MessageType messageType)
+        public static WsjtxMessage? CreateDefaultMessage(this MessageType messageType) =>
+            CreateKnownMessage(messageType) ??
+            throw new ArgumentException($"The type {messageType} is an unknown WSJT-X message type.");
+
+        private static WsjtxMessage? CreateKnownMessage(MessageType messageType) => messageType switch
         {
-            Type type = messageType switch
-            {
-                MessageType.AnnotationInfo => typeof(AnnotationInfo),
-                MessageType.Clear => typeof(Clear),
-                MessageType.Close => typeof(Close),
-                MessageType.Configure => typeof(Configure),
-                MessageType.Decode => typeof(Decode),
-                MessageType.FreeText => typeof(FreeText),
-                MessageType.HaltTx => typeof(HaltTx),
-                MessageType.Heartbeat => typeof(Heartbeat),
-                MessageType.HighlightCallsign => typeof(HighlightCallsign),
-                MessageType.Location => typeof(Location),
-                MessageType.LoggedADIF => typeof(LoggedAdif),
-                MessageType.QSOLogged => typeof(QsoLogged),
-                MessageType.Replay => typeof(Replay),
-                MessageType.Reply => typeof(Reply),
-                MessageType.SetTxDeltaFreq => typeof(SetTxDeltaFreq),
-                MessageType.Status => typeof(Status),
-                MessageType.SwitchConfiguration => typeof(SwitchConfiguration),
-                MessageType.WSPRDecode => typeof(WSPRDecode),
-                _ => throw new ArgumentException($"The type {messageType} is an unknown WSJT-X message type."),
-            };
-            return Activator.CreateInstance(type) as WsjtxMessage;
-        }
+            MessageType.AnnotationInfo => new AnnotationInfo(),
+            MessageType.Clear => new Clear(),
+            MessageType.Close => new Close(),
+            MessageType.Configure => new Configure(),
+            MessageType.Decode => new Decode(),
+            MessageType.FreeText => new FreeText(),
+            MessageType.HaltTx => new HaltTx(),
+            MessageType.Heartbeat => new Heartbeat(),
+            MessageType.HighlightCallsign => new HighlightCallsign(),
+            MessageType.Location => new Location(),
+            MessageType.LoggedADIF => new LoggedAdif(),
+            MessageType.QSOLogged => new QsoLogged(),
+            MessageType.Replay => new Replay(),
+            MessageType.Reply => new Reply(),
+            MessageType.SetTxDeltaFreq => new SetTxDeltaFreq(),
+            MessageType.Status => new Status(),
+            MessageType.SwitchConfiguration => new SwitchConfiguration(),
+            MessageType.WSPRDecode => new WSPRDecode(),
+            _ => null
+        };
 
         /// <summary>
         /// Deserializes a datagram without assuming a peer type for status messages.
@@ -75,11 +76,43 @@ namespace WsjtxUtils.WsjtxMessages
                 throw new NotImplementedException(
                     $"The message type {messageType} does not implement IWsjtxDirectionOut");
 
-            if (isJtdx.HasValue && result is Status status)
+            ReadPayload(reader, result, isJtdx);
+            return result;
+        }
+
+        internal static DatagramDecodeResult DecodeDatagram(Memory<byte> source, bool? isJtdx, out WsjtxMessage? message)
+        {
+            message = null;
+            var span = source.Span;
+            if (span.Length < WsjtxConstants.MessageTypePosition + sizeof(uint) ||
+                BinaryPrimitives.ReadUInt32BigEndian(span) != WsjtxConstants.MagicNumber)
+                return DatagramDecodeResult.Malformed;
+
+            var type = (MessageType)BinaryPrimitives.ReadUInt32BigEndian(span.Slice(WsjtxConstants.MessageTypePosition));
+            var candidate = CreateKnownMessage(type);
+            if (candidate is not IWsjtxDirectionOut)
+                return DatagramDecodeResult.Unsupported;
+
+            try
+            {
+                ReadPayload(new WsjtxMessageReader(source), candidate, isJtdx);
+                message = candidate;
+                return DatagramDecodeResult.Decoded;
+            }
+            catch (Exception exception) when (exception is ArgumentException or IndexOutOfRangeException or
+                InsufficientMemoryException or OverflowException or NotImplementedException)
+            {
+                // Field readers use exceptions for truncated or unsupported field encodings.
+                return DatagramDecodeResult.Malformed;
+            }
+        }
+
+        private static void ReadPayload(WsjtxMessageReader reader, WsjtxMessage message, bool? isJtdx)
+        {
+            if (isJtdx.HasValue && message is Status status)
                 status.ReadMessage(reader, isJtdx);
             else
-                result.ReadMessage(reader);
-            return result;
+                message.ReadMessage(reader);
         }
 
         /// <summary>
@@ -95,5 +128,12 @@ namespace WsjtxUtils.WsjtxMessages
             message.WriteMessage(writer);
             return writer.Position;
         }
+    }
+
+    internal enum DatagramDecodeResult
+    {
+        Decoded,
+        Malformed,
+        Unsupported
     }
 }

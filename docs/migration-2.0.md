@@ -2,7 +2,7 @@
 
 Update any direct references to `WsjtxUtils.WsjtxMessages` and `WsjtxUtils.WsjtxUdpServer` together. If your app references only the server package, NuGet resolves the message library transitively. Clean and rebuild your applications and plugins because C# can inline enum constants into compiled assemblies.
 
-The libraries ship assemblies for .NET Framework 4.8 and .NET 6, 8, 9, 10, and 11. Run your consumer tests on the frameworks and platforms you deploy.
+The 2.0 libraries target .NET Framework 4.8 and .NET 6, 8, 9, 10, and 11. Run your consumer tests on the frameworks and platforms you deploy.
 
 ## Migrate stored special operation modes
 
@@ -20,7 +20,7 @@ For records known to contain 1.x application enum values, remap the three change
 
 ## Verify a consumer upgrade
 
-In a .NET 8 console project, reference `WsjtxUtils.WsjtxMessages` 1.0.0.69, run the following, and repeat with 2.0.0 from your NuGet feed. A candidate version from a local feed works for rehearsals.
+In a .NET 8 console project, reference `WsjtxUtils.WsjtxMessages` 1.0.0.69, run the following, and repeat with your selected 2.0 build. Use its exact version from NuGet or a local feed.
 
 ```csharp
 using System;
@@ -32,8 +32,18 @@ Console.WriteLine($"{(byte)SpecialOperationMode.EUVHF}, " +
 
 The expected output changes from `3, 4, 5` to `2, 3, 4`.
 
+## Adapt message handlers to ordered dispatch
+
+The server now awaits each handler before invoking the next message for the same sender endpoint and client ID. By default, up to four handlers can run concurrently and the shared queue holds up to 2,048 messages.
+
+- Make handlers and lifecycle callbacks safe to run concurrently across clients. The base handler awaits its callbacks as part of message handling.
+- Keep handler work short. Move bulk persistence downstream where possible.
+- Set `maxConcurrentHandlers: 1` in `WsjtxUdpReceiveOptions` if your application requires global receive order.
+
+The base handler tracks one endpoint per client ID. Give clients distinct IDs if they need separate tracking records. An endpoint can claim an ID after its previous record closes or expires. Treat the public tracking records as read-only while the server runs.
+
 ## Shut down and cancel sends
 
-Use `await server.StopAsync()` when shutdown must wait for the receive loop and dispatched handlers. Call it outside handlers, and have handlers honor their cancellation token. The synchronous `Stop()` waits up to one second. Wait for shutdown to finish before restarting. On .NET Framework 4.8, shutdown closes the socket to interrupt a pending receive, and restarting binds a new socket.
+Use `await server.StopAsync()` when shutdown must wait for the receive loop and dispatched handlers. Call it outside handlers, and have handlers honor their cancellation token. The synchronous `Stop()` waits up to one second. If the receive loop fails unexpectedly, `StopAsync()` reports the failure after draining accepted work. Wait for shutdown to finish before restarting. On .NET Framework 4.8, shutdown closes the socket to interrupt a pending receive, and restarting binds a new socket.
 
-`SendMessageToAsync` now honors pre-canceled tokens on every target. Modern .NET also passes the token to the socket. On .NET Framework 4.8, a send already submitted to the socket continues to completion. Cancellation does not recall a datagram already sent.
+`SendMessageToAsync` now honors pre-canceled tokens on every target. Modern .NET also passes the token to the socket. On .NET Framework 4.8, a send already submitted to the socket continues to completion.

@@ -21,7 +21,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 Send = true
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[FreeTextMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -35,7 +34,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             FreeText message = new("WSJT-X", "TNX 73 GL", true);
 
-            // Allocate memory and write the message
             var buffer = new byte[FreeTextMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

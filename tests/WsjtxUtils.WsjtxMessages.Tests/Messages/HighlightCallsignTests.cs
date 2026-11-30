@@ -23,7 +23,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 ForegroundColor = new QColor(Color.Red)
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[HighlightCallsignMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -37,7 +36,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             HighlightCallsign message = new("WSJT-X", "KC3PIB", Color.Yellow, Color.Red);
 
-            // Allocate memory and write the message
             var buffer = new byte[HighlightCallsignMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);

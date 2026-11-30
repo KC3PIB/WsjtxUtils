@@ -35,7 +35,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
                 Window = ClearWindow.BandActivity
             };
 
-            // Allocate memory and write the message
             var buffer = new byte[ClearMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
@@ -49,7 +48,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.Messages
         {
             Clear message = new("WSJT-X - Slice-A", ClearWindow.BandActivity);
 
-            // Allocate memory and write the message
             var buffer = new byte[ClearMessage.Length];
             var bufferMem = buffer.AsMemory();
             var written = message.WriteMessageTo(bufferMem);
