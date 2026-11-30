@@ -55,6 +55,16 @@ A heartbeat prints the client ID, version, and sender endpoint, such as `WSJT-X 
 
 The example uses modern C# syntax. In a .NET Framework 4.8 application, the same library APIs are available from a conventional entry point. See the **Frameworks** tab on NuGet for the assets in your package version.
 
+## Receive buffering and ordered dispatch
+
+The server requests a 1 MiB socket receive buffer, queues up to 2,048 messages, and uses up to four dispatch workers by default. Pass `WsjtxUdpReceiveOptions` to tune those limits for your workload.
+
+For example, pass `new WsjtxUdpReceiveOptions(dispatchQueueCapacity: 1024, maxConcurrentHandlers: 2)` as the first argument to the constructor that accepts receive options.
+
+`server.SocketReceiveBufferSize` reports the effective OS buffer. The OS may cap the request. If it rejects the request, the server keeps the existing buffer and logs a warning. The dispatch capacity applies across all clients. With one worker, handlers run in receive order. With several workers, each sender endpoint and client ID is processed in receive order while distinct clients can run concurrently. The base handler awaits its client lifecycle callbacks. Handlers and callbacks shared across clients must support concurrent use. The receive loop waits for space when the queue fills and logs the first saturation for each run. UDP can still lose packets before the server reads them.
+
+Await `StopAsync()` outside message handlers to drain accepted messages. Handlers receive the shutdown token and may cancel their work. The [local receive baseline](https://github.com/KC3PIB/WsjtxUtils/blob/development/docs/udp-receive-baseline.md) describes how to measure loss and latency for your workload.
+
 ## Multicast and client tracking
 
 - To listen on multicast, pass the group address to the server constructor and configure WSJT-X to send to the same group and port.

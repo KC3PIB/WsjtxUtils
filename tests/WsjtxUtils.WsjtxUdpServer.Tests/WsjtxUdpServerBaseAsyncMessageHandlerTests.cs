@@ -42,6 +42,43 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             Assert.AreEqual(endpoint, handler.ConnectedClients[heartbeat.Id].Endpoint);
         }
 
+        [TestMethod]
+        [DataRow("connect")]
+        [DataRow("close")]
+        [DataRow("expire")]
+        public async Task ClientEventCallback_HandlerTaskTracksCompletionAndFailure(string callback)
+        {
+            var handler = new TestWsjtxUdpServerBaseAsyncMessageHandlerImpl();
+            var endpoint = new IPEndPoint(IPAddress.Loopback, 2237);
+            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var failure = new InvalidOperationException("Tracking callback failed.");
+            Task handling;
+            switch (callback)
+            {
+                case "connect":
+                    handler.ClientConnectedCallback = _ => pending.Task;
+                    handling = handler.HandleHeartbeatMessageAsync(null!, new Heartbeat { Id = "peer" }, endpoint);
+                    break;
+                case "close":
+                    handler.ConnectedClients["peer"] = new WsjtxConnectedClient("peer", endpoint);
+                    handler.ClientClosedCallback = _ => pending.Task;
+                    handling = handler.HandleClosedMessageAsync(null!, new Close { Id = "peer" }, endpoint);
+                    break;
+                default:
+                    handler.ConnectedClients["stale"] = new WsjtxConnectedClient("stale", endpoint)
+                    {
+                        LastCommunications = DateTime.UtcNow.AddDays(-1)
+                    };
+                    handler.ClientExpiredCallback = _ => pending.Task;
+                    handling = handler.HandleHeartbeatMessageAsync(null!, new Heartbeat { Id = "peer" }, endpoint);
+                    break;
+            }
+
+            Assert.IsFalse(handling.IsCompleted);
+            pending.SetException(failure);
+            Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => handling));
+        }
+
         [TestMethod()]
         public async Task
             WsjtxUdpServerLocalhost_WithMockMessageHandler_ParsesMessagesAndExecutesCorrectMessageHandler()
