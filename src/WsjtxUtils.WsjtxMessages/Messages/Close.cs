@@ -4,8 +4,7 @@
     /// WSJT-X Close message
     /// </summary>
     /// <remarks>
-    /// A client sends this before a graceful shutdown. A server can send it
-    /// to request a graceful shutdown from WSJT-X.
+    /// Close is sent by a client immediately prior to it shutting down gracefully
     /// </remarks>
     public class Close : WsjtxMessage, IWsjtxDirectionOut, IWsjtxDirectionIn
     {

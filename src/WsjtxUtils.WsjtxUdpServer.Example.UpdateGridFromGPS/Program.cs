@@ -19,7 +19,11 @@ await autoGrid.RunAsync(GenerateCancellationTokenSource());
 Console.WriteLine("Exiting...");
 
 
-// Cancel the token source on Ctrl+C so the application can shut down.
+/// <summary>
+/// Creates a <see cref="CancellationTokenSource"/> which will signal
+/// the task cancellation on pressing CTRL-C in the console application
+/// </summary>
+/// <returns></returns>
 static CancellationTokenSource GenerateCancellationTokenSource()
 {
     var cancellationTokenSource = new CancellationTokenSource();

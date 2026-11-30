@@ -16,19 +16,15 @@
         /// <summary>
         /// European Union VHF contest
         /// </summary>
-        EUVHF = 2,
+        EUVHF = 3,
         /// <summary>
         /// ARRL Field Day
         /// </summary>
-        FIELDDAY = 3,
+        FIELDDAY = 4,
         /// <summary>
         /// RTTY Round up
         /// </summary>
-        RTTYRU = 4,
-        /// <summary>
-        /// Worldwide Digi DX Contest
-        /// </summary>
-        WWDIGI = 5,
+        RTTYRU = 5,
         /// <summary>
         /// Fox mode
         /// </summary>
@@ -36,10 +32,6 @@
         /// <summary>
         /// Hound mode
         /// </summary>
-        HOUND = 7,
-        /// <summary>
-        /// ARRL International Digital Contest
-        /// </summary>
-        ARRLDIGI = 8
+        HOUND = 7
     }
 }

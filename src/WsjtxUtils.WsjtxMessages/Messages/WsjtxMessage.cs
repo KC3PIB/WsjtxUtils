@@ -66,8 +66,8 @@
         public virtual void WriteMessage(WsjtxMessageWriter writer)
         {
             writer.WriteUInt32(MagicNumber);
-            writer.WriteUInt32((uint)SchemaVersion);
-            writer.WriteUInt32((uint)MessageType);
+            writer.WriteEnum(SchemaVersion);
+            writer.WriteEnum(MessageType);
             writer.WriteString(Id);
         }
         #endregion

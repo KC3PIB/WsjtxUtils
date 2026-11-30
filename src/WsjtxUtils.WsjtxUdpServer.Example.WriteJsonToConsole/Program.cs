@@ -39,13 +39,13 @@ using var server = new WsjtxUdpServer(
     messageHandler,
     address,
     port,
-    // Size of the buffer used to receive UDP payloads.
+    // We use 1500 as the buffer size, which is the default MTU size of internet based traffic
     WsjtxUdpServer.DefaultMtu,
     logger
 );
 server.Start(cancellationTokenSource);
 
-// Wait for Ctrl+C before stopping the server.
+// do stuff while the server is running
 while (!cancellationTokenSource.IsCancellationRequested) { }
 
 // stop the WSJT-X UDP server 
@@ -54,7 +54,11 @@ server.Stop();
 Console.WriteLine("Exiting...");
 
 
-// Cancel the token source on Ctrl+C so the application can shut down.
+/// <summary>
+/// Creates a <see cref="CancellationTokenSource"/> which will signal
+/// the task cancellation on pressing CTRL-C in the console application
+/// </summary>
+/// <returns></returns>
 static CancellationTokenSource GenerateCancellationTokenSource()
 {
     var cancellationTokenSource = new CancellationTokenSource();

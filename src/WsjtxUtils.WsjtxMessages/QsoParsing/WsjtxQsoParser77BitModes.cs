@@ -1,258 +1,263 @@
-using System;
-using System.Text.RegularExpressions;
+﻿using System;
+using System.Linq;
 using WsjtxUtils.WsjtxMessages.Messages;
-using static WsjtxUtils.WsjtxMessages.QsoParsing.QsoTokenPatterns;
 
 namespace WsjtxUtils.WsjtxMessages.QsoParsing
 {
     /// <summary>
-    /// Parses decoded transmissions from modes with 77-bit payloads.
+    /// QSO parser for WSJT-X modes with 77-bit message payloads
     /// </summary>
-    internal ref struct WsjtxQsoParser77BitModes
+    internal class WsjtxQsoParser77BitModes : BaseOsoParser
     {
-        private readonly ReadOnlySpan<char> _text;
-        private readonly ReadOnlySpan<(int Start, int Length)> _parts;
+        private readonly Decode _decodeMessage;
+        private readonly string[] _parts;
         private int _deCallSignIndex;
         private int _dxCallSignIndex;
 
-        private WsjtxQsoParser77BitModes(ReadOnlySpan<char> text, ReadOnlySpan<(int Start, int Length)> parts)
+        /// <summary>
+        /// Constructs a QSO parser for WSJT-X modes with 77-bit message payloads
+        /// </summary>
+        /// <param name="decodeMessage"></param>
+        public WsjtxQsoParser77BitModes(Decode decodeMessage)
         {
-            _text = text;
-            _parts = parts;
-            _deCallSignIndex = 1;
-            _dxCallSignIndex = 0;
+            _decodeMessage = decodeMessage;
+            _parts = NormalizedSplit(_decodeMessage.Message);
         }
 
-        public static WsjtxQso Parse(Decode decode)
+        /// <summary>
+        /// Parse the QSO
+        /// </summary>
+        /// <returns></returns>
+        public override WsjtxQso Parse()
         {
-            var message = decode.Message;
-            scoped ReadOnlySpan<char> text = message.AsSpan(message.IndexOf(';') + 1);
-            Span<char> normalized = stackalloc char[128];
-            if (text.IndexOfAny('<', '>') >= 0)
+            // setup result object
+            WsjtxQso result = new WsjtxQso(_decodeMessage);
+
+            // if there is less than two parts, it's telemetry, freetext
+            // and in an unknown QSO state
+            var length = _parts.Length;
+            if (length < 2)
             {
-                if (text.Length > normalized.Length)
-                    normalized = new char[text.Length];
-
-                var length = 0;
-                foreach (var character in text)
-                {
-                    if (character != '<' && character != '>')
-                        normalized[length++] = character;
-                }
-
-                text = normalized.Slice(0, length);
-            }
-
-            // A retained token needs one character, and consecutive tokens need a separating space.
-            var capacity = (text.Length / 2) + 1;
-            Span<(int Start, int Length)> parts = capacity <= 64
-                ? stackalloc (int Start, int Length)[capacity]
-                : new (int Start, int Length)[capacity];
-            var remaining = text;
-            var count = 0;
-            while (!remaining.IsEmpty)
-            {
-                var separator = remaining.IndexOf(' ');
-                var length = separator < 0 ? remaining.Length : separator;
-                if (length > 0 && (length != 1 || remaining[0] != '?'))
-                    parts[count++] = (text.Length - remaining.Length, length);
-
-                remaining = separator < 0 ? default : remaining.Slice(separator + 1);
-            }
-
-            return new WsjtxQsoParser77BitModes(text, parts.Slice(0, count)).ParseExchange(decode);
-        }
-
-        private WsjtxQso ParseExchange(Decode decode)
-        {
-            var result = new WsjtxQso(decode);
-            if (_parts.Length < 2)
-            {
-                result.Report = JoinParts(0);
+                result.Report = string.Join(" ", _parts);
                 return result;
             }
 
-            result.UsedPriori = IsMatch(PrioriRegex, PartAt(_parts.Length - 1));
-            var lastIndex = _parts.Length - (result.UsedPriori ? 2 : 1);
-            var firstPart = PartAt(0);
-            if (firstPart.SequenceEqual("CQ".AsSpan()) || firstPart.SequenceEqual("QRZ".AsSpan()))
-                ParseCq(result, lastIndex);
-            else if (lastIndex == 1)
-                ParseTwoParts(result);
-            else if (lastIndex == 2)
-                ParseThreeParts(result);
-            else if (lastIndex > 2)
-                ParseLongExchange(result, lastIndex);
+            // check if the message used priori data and setup indexes
+            result.UsedPriori = PrioriRegex.Match(_parts.Last()).Success;
+            _deCallSignIndex = 1;
+            _dxCallSignIndex = 0;
 
-            if (_deCallSignIndex >= 0 && TryMatch(CallsignRegex, PartAt(_deCallSignIndex), out var deCallsign))
-                result.DECallsign = deCallsign;
-            if (_dxCallSignIndex >= 0 && TryMatch(CallsignRegex, PartAt(_dxCallSignIndex), out var dxCallsign))
-                result.DXCallsign = dxCallsign;
+            // check if the decoded message is a station calling CQ
+            if (IsCQ(_parts.First()))
+            {
+                ParseCQ(result);
+            }
+            else
+            {
+                // it is not a CQ, so calculate the number of parts and process accordingly
+                var numOfParts = CalculateNumberOfParts(result);
 
+                if (numOfParts == 2)
+                    ParseTwoParts(result);
+                else if (numOfParts == 3)
+                    ParseThreeParts(result);
+                else if (numOfParts > 3)
+                    ParseFourOrMoreParts(result);
+            }
+
+            // process the callsigns
+            ParseCallsigns(result);
             return result;
         }
 
-        private void ParseCq(WsjtxQso result, int lastIndex)
+        #region Private Methods
+        /// <summary>
+        /// Calculate the number of parts corrected for priori
+        /// </summary>
+        /// <param name="qso"></param>
+        /// <returns></returns>
+        private int CalculateNumberOfParts(WsjtxQso qso)
+        {
+            return _parts.Length - (qso.UsedPriori ? 1 : 0);
+        }
+
+        /// <summary>
+        /// The index to the last part of the message corrected for priori
+        /// </summary>
+        /// <param name="qso"></param>
+        /// <returns></returns>
+        private int LastPartIndex(WsjtxQso qso)
+        {
+            return _parts.Length - (qso.UsedPriori ? 2 : 1);
+        }
+
+        /// <summary>
+        /// The last part of the message corrected for priori
+        /// </summary>
+        /// <param name="qso"></param>
+        /// <returns></returns>
+        private string LastPart(WsjtxQso qso)
+        {
+            return _parts[LastPartIndex(qso)];
+        }
+
+        /// <summary>
+        /// Parse a CQ message
+        /// </summary>
+        /// <param name="qso"></param>
+        private void ParseCQ(WsjtxQso qso)
         {
             _dxCallSignIndex = -1;
-            result.QsoState = WsjtxQsoState.CallingCq;
-            if (lastIndex == 3)
+            qso.QsoState = WsjtxQsoState.CallingCq;
+            var lastPartIndex = LastPartIndex(qso);
+
+            // Does the CQ call have a modifer (DX, POTA, TEST, etc.)
+            if (lastPartIndex == 3)
             {
-                result.CallingModifier = PartAt(1).ToString();
+                qso.CallingModifier = _parts[1];
                 _deCallSignIndex++;
             }
 
-            if (_deCallSignIndex < lastIndex &&
-                TryMatch(GridSquareLocatorRegex, PartAt(_deCallSignIndex + 1), out var grid))
+            // Find the gridsquare if provided
+            if (_deCallSignIndex + (qso.UsedPriori ? 2 : 1) < _parts.Length && TryGetGridsquare(_parts[_deCallSignIndex + 1], out string gridSquare))
             {
-                result.GridSquare = grid;
+                qso.GridSquare = gridSquare;
             }
         }
 
-        private void ParseTwoParts(WsjtxQso result)
+        /// <summary>
+        /// Parse a two part message
+        /// </summary>
+        /// <param name="qso"></param>
+        private void ParseTwoParts(WsjtxQso qso)
         {
-            var addressed = PartAt(_dxCallSignIndex);
-            var transmitting = PartAt(_deCallSignIndex);
-            if ((IsMatch(CallsignRegex, addressed) || addressed.SequenceEqual("...".AsSpan())) &&
-                (IsMatch(CallsignRegex, transmitting) || transmitting.SequenceEqual("...".AsSpan())))
+            // is this two callsigns with nothing else?
+            if ((IsValidCallsign(_parts[_dxCallSignIndex]) || _parts[_dxCallSignIndex] == "...") &&
+                (IsValidCallsign(_parts[_deCallSignIndex]) || _parts[_deCallSignIndex] == "..."))
             {
-                result.QsoState = WsjtxQsoState.CallingStation;
+                qso.QsoState = WsjtxQsoState.CallingStation;
             }
             else
             {
                 _deCallSignIndex = _dxCallSignIndex = -1;
-                result.Report = JoinParts(0);
+                qso.Report = string.Join(" ", _parts);
             }
+
         }
 
-        private void ParseThreeParts(WsjtxQso result)
+        /// <summary>
+        /// Parse a three part message
+        /// </summary>
+        /// <param name="qso"></param>
+        private void ParseThreeParts(WsjtxQso qso)
         {
-            var part = PartAt(2);
-            if (part.SequenceEqual("RRR".AsSpan()) || part.SequenceEqual("RR73".AsSpan()))
+            var lastPart = LastPart(qso);
+            qso.Report = string.Join(" ", _parts.Skip(2));
+
+            if (lastPart == "RRR" || lastPart == "RR73")
             {
-                result.QsoState = WsjtxQsoState.Rogers;
+                qso.QsoState = WsjtxQsoState.Rogers;
             }
-            else if (part.SequenceEqual("73".AsSpan()))
+            else if (lastPart == "73")
             {
-                result.QsoState = WsjtxQsoState.Signoff;
+                qso.QsoState = WsjtxQsoState.Signoff;
             }
-            else if (IsMatch(ReceptionReportRegex, part))
+            else if (TryGetReceptionReport(lastPart, out string report))
             {
-                result.QsoState = part[0] == 'R' ? WsjtxQsoState.RogerReport : WsjtxQsoState.Report;
+                qso.QsoState = lastPart.StartsWith("R") ?
+                        WsjtxQsoState.RogerReport :
+                        WsjtxQsoState.Report;
             }
-            else if (TryMatch(GridSquareLocatorRegex, part, out var grid))
+            else if (TryGetGridsquare(lastPart, out string gridSquare))
             {
-                result.GridSquare = grid;
-                result.QsoState = WsjtxQsoState.CallingStation;
-                return;
+                qso.Report = string.Empty;
+                qso.GridSquare = gridSquare;
+                qso.QsoState = WsjtxQsoState.CallingStation;
             }
             else
             {
                 _deCallSignIndex = _dxCallSignIndex = -1;
-                result.Report = JoinParts(0);
-                return;
+                qso.Report = string.Join(" ", _parts);
             }
-
-            result.Report = JoinParts(2);
         }
 
-        private void ParseLongExchange(WsjtxQso result, int lastIndex)
+        /// <summary>
+        /// Parse a four or more part message
+        /// </summary>
+        /// <param name="qso"></param>
+        private void ParseFourOrMoreParts(WsjtxQso qso)
         {
-            var last = PartAt(lastIndex);
-            var prefix = PartAt(lastIndex - 1);
-            if (TryMatch(GridSquareLocatorRegex, last, out var grid) ||
-                (IsMatch(ArrlSectionRegex, last) && IsMatch(FieldDayExchangeRegex, prefix)) ||
-                ((IsMatch(USStatesRegex, last) || IsMatch(CanadianProvincesRegex, last)) && IsNumeric(prefix)) ||
-                (IsNumeric(last) && IsNumeric(prefix)))
+            var lastPartIndex = LastPartIndex(qso);
+            var lastPart = _parts[lastPartIndex];
+            var lastPartPrefix = _parts[lastPartIndex - 1];
+
+            if (TryGetGridsquare(lastPart, out string gridSquare) ||
+                (IsArrlSection(lastPart) && IsFieldDayExchange(lastPartPrefix)) ||
+                (IsUSStateOrCanadianProvinces(lastPart) && lastPartPrefix.All(char.IsNumber)) ||
+                (lastPart.All(char.IsNumber) && lastPartPrefix.All(char.IsNumber)))
             {
-                result.GridSquare = grid;
-                result.Report = JoinParts(2);
-                result.QsoState = prefix.SequenceEqual("R".AsSpan()) || lastIndex == 4
-                    ? WsjtxQsoState.RogerReport
-                    : WsjtxQsoState.Report;
+                qso.GridSquare = gridSquare;
+                qso.Report = string.Join(" ", _parts.Skip(2));
+
+                qso.QsoState = (lastPartPrefix == "R" || lastPartIndex == 4) ?
+                    WsjtxQsoState.RogerReport :
+                    WsjtxQsoState.Report;
             }
             else
             {
-                result.Report = JoinParts(0);
+                qso.Report = string.Join(" ", _parts);
             }
         }
 
-        private ReadOnlySpan<char> PartAt(int index)
+        /// <summary>
+        /// Parse callsigns if available
+        /// </summary>
+        /// <param name="qso"></param>
+        private void ParseCallsigns(WsjtxQso qso)
         {
-            var part = _parts[index];
-            return _text.Slice(part.Start, part.Length);
-        }
-
-        private string JoinParts(int start)
-        {
-            var parts = _parts.Slice(start);
-            if (parts.IsEmpty)
-                return string.Empty;
-
-            var length = parts.Length - 1;
-            foreach (var part in parts)
-                length += part.Length;
-
-            var first = parts[0];
-            var last = parts[parts.Length - 1];
-            if (last.Start + last.Length - first.Start == length)
-                return _text.Slice(first.Start, length).ToString();
-
-            Span<char> joined = length <= 128 ? stackalloc char[length] : new char[length];
-            var position = 0;
-            foreach (var part in parts)
+            if (_deCallSignIndex > -1 && TryGetCallsign(_parts[_deCallSignIndex], out string deCallsign))
             {
-                if (position > 0)
-                    joined[position++] = ' ';
-
-                _text.Slice(part.Start, part.Length).CopyTo(joined.Slice(position));
-                position += part.Length;
+                qso.DECallsign = deCallsign;
             }
 
-            return joined.ToString();
-        }
-
-        private static bool IsNumeric(ReadOnlySpan<char> text)
-        {
-            foreach (var character in text)
+            if (_dxCallSignIndex > -1 && TryGetCallsign(_parts[_dxCallSignIndex], out string dxCallsign))
             {
-                if (!char.IsNumber(character))
-                    return false;
+                qso.DXCallsign = dxCallsign;
             }
-
-            return true;
         }
+        #endregion
 
-        private static bool IsMatch(Regex regex, ReadOnlySpan<char> text)
+        #region Static Methods
+        /// <summary>
+        /// Cleans an FT mode message split into relevant parts
+        /// </summary>
+        /// <param name="message"></param>
+        /// <returns></returns>
+        private static string[] NormalizedSplit(string message)
         {
-#if NET7_0_OR_GREATER
-            return regex.IsMatch(text);
-#else
-            return regex.IsMatch(text.ToString());
-#endif
+            // remove semicolons
+            var semicolonIndex = message.IndexOf(';');
+            if (semicolonIndex > -1)
+                message = message.Substring(semicolonIndex + 1);
+
+            // remove lt, gt, and split on spaces
+            return message
+                .Replace("<", "")
+                .Replace(">", "")
+                .Split(new[] { ' ' }, options:StringSplitOptions.RemoveEmptyEntries)
+                .Where(part => part != "?")
+                .ToArray();
         }
 
-        private static bool TryMatch(Regex regex, ReadOnlySpan<char> text, out string value)
+        /// <summary>
+        /// Is the part a CQ or QRZ
+        /// </summary>
+        /// <param name="part"></param>
+        /// <returns></returns>
+        private static bool IsCQ(string part)
         {
-#if NET7_0_OR_GREATER
-            var matches = regex.EnumerateMatches(text);
-            if (matches.MoveNext())
-            {
-                var match = matches.Current;
-                value = text.Slice(match.Index, match.Length).ToString();
-                return true;
-            }
-#else
-            var legacyMatch = regex.Match(text.ToString());
-            if (legacyMatch.Success)
-            {
-                value = legacyMatch.Value;
-                return true;
-            }
-#endif
-
-            value = string.Empty;
-            return false;
+            return part == "CQ" || part == "QRZ";
         }
+        #endregion
     }
 }

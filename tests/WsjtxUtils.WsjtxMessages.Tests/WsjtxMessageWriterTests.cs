@@ -9,10 +9,11 @@ namespace WsjtxUtils.WsjtxMessages.Tests
     public class WsjtxMessageWriterTests
     {
         [TestMethod()]
+        [ExpectedException(typeof(ArgumentException))]
         public void WsjtxMessageWriter_ThrowsException_WhenSourceBytesTooSmall()
         {
             var buffer = new Memory<byte>(new byte[4]);
-            Assert.ThrowsExactly<ArgumentException>(() => new WsjtxMessageWriter(buffer));
+            _ = new WsjtxMessageWriter(buffer);
         }
     }
 }

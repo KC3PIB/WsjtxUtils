@@ -70,9 +70,9 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Writes an unsigned 32-bit integer in big-endian order.
+        /// Write an Int32 to the buffer
         /// </summary>
-        /// <param name="value">The value to write.</param>
+        /// <returns></returns>
         public void WriteUInt32(uint value)
         {
             BinaryPrimitives.WriteUInt32BigEndian(buffer.Span.Slice(Position, WsjtxConstants.SizeOfInt), value);
@@ -147,7 +147,7 @@ namespace WsjtxUtils.WsjtxMessages
             */
 
             // Write color spec
-            WriteByte((byte)color.Spec);
+            WriteEnum(color.Spec);
 
             // Write color values
             WriteUInt16(color.Alpha);

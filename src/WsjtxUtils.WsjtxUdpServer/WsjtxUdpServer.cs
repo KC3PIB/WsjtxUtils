@@ -17,7 +17,7 @@ namespace WsjtxUtils.WsjtxUdpServer
     public class WsjtxUdpServer : IDisposable
     {
         /// <summary>
-        /// The default datagram buffer size in bytes.
+        /// The value used for the Default Maximum Transmission Unit (MTU)
         /// </summary>
         public const int DefaultMtu = 1500;
 
@@ -71,12 +71,6 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// </summary>
         public IPEndPoint LocalEndpoint { get; private set; }
 
-        /// <summary>
-        /// Identifies known JTDX peers by source endpoint for status decoding.
-        /// Configure before starting the server. When unset, the server uses the WSJT-X status layout.
-        /// </summary>
-        public Func<EndPoint, bool>? IsJtdxPeer { get; set; }
-
         /// <summary>Creates a new WSJT-X UDP server.</summary>
         /// <param name="wsjtxUdpMessageHandler">The handler invoked for each decoded message.</param>
         /// <param name="address">The local address to bind (use a multicast address to auto-subscribe).</param>
@@ -94,36 +88,27 @@ namespace WsjtxUtils.WsjtxUdpServer
 
             _logger = logger ?? NullLogger<WsjtxUdpServer>.Instance;
 
+            // check if the address is multicast and setup accordingly
             IsMulticast = IsAddressMulticast(address);
-            var isIPv4 = address.AddressFamily == AddressFamily.InterNetwork;
-            var bindAddress = IsMulticast ? (isIPv4 ? IPAddress.Any : IPAddress.IPv6Any) : address;
-            LocalEndpoint = new IPEndPoint(bindAddress, port);
+            LocalEndpoint = IsMulticast ? new IPEndPoint(IPAddress.Any, port) : new IPEndPoint(address, port);
 
-            // Group membership uses the group's native address family.
-            var useNativeAddressFamily = IsMulticast;
-#if NET6_0
-            // The .NET 6 socket runtime on macOS rejects ReceiveFromAsync on dual-mode sockets.
-            useNativeAddressFamily |= OperatingSystem.IsMacOS();
-#endif
-            _socket = useNativeAddressFamily
-                ? new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp)
-                : new Socket(SocketType.Dgram, ProtocolType.Udp);
-            try
+            // setup UDP socket allowing for shared addresses
+            _socket = new Socket(SocketType.Dgram, ProtocolType.Udp)
             {
-                _socket.ExclusiveAddressUse = false;
-                _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                _socket.Bind(LocalEndpoint);
+                ExclusiveAddressUse = false
+            };
+            _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            _socket.Bind(LocalEndpoint);
 
-                if (IsMulticast && isIPv4)
-                    _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(address));
-                else if (IsMulticast)
+            // if multicast join the group
+            if (IsMulticast)
+            {
+                if (address.AddressFamily == AddressFamily.InterNetwork)
+                    _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership,
+                        new MulticastOption(address, LocalEndpoint.Address));
+                else
                     _socket.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.AddMembership,
-                        new IPv6MulticastOption(address, address.ScopeId));
-            }
-            catch
-            {
-                _socket.Dispose();
-                throw;
+                        new IPv6MulticastOption(address));
             }
         }
 
@@ -136,9 +121,9 @@ namespace WsjtxUtils.WsjtxUdpServer
         }
 
         /// <summary>
-        /// Starts receiving and dispatching UDP datagrams.
+        /// Start the UDP sever and process datagrams
         /// </summary>
-        /// <param name="cancellationTokenSource">An optional cancellation source. The server disposes the source it holds when disposed.</param>
+        /// <param name="cancellationTokenSource"></param>
         public void Start(CancellationTokenSource? cancellationTokenSource = null)
         {
             _logger.LogInformation("Starting WSJT-X UDP server on {Endpoint} (multicast={IsMulticast})", LocalEndpoint,
@@ -153,8 +138,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         }
 
         /// <summary>
-        /// Requests receive-loop cancellation and waits up to one second.
-        /// Outstanding message handlers can continue running after this method returns.
+        /// Stop the UDP server and datagram processing
         /// </summary>
         public void Stop()
         {
@@ -209,8 +193,8 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <typeparam name="T"></typeparam>
         /// <param name="remoteEndpoint"></param>
         /// <param name="message"></param>
-        /// <param name="cancellationToken">A cancellation token currently unused by the socket send.</param>
-        /// <returns>The number of bytes sent.</returns>
+        /// <param name="cancellationToken"></param>
+        /// <returns>The number of bytes sent</returns>
         public async ValueTask<int> SendMessageToAsync<T>(EndPoint remoteEndpoint, T message,
             CancellationToken cancellationToken = default) where T : WsjtxMessage, IWsjtxDirectionIn
         {
@@ -254,7 +238,7 @@ namespace WsjtxUtils.WsjtxUdpServer
 
             // cleanup datagram loop
             _cancellationTokenSource?.Cancel();
-            _handleDatagramsTask?.Wait(2500); // Wait briefly for the receive loop to exit.
+            _handleDatagramsTask?.Wait(2500); // Give time to handle the packet
 
             if (disposing)
             {
@@ -298,7 +282,7 @@ namespace WsjtxUtils.WsjtxUdpServer
 
                     // extract the framed packet based on the number of bytes that were read
                     var frame = datagramBuffer.AsMemory(0, result.ReceivedBytes);
-                    var message = frame.DeserializeWsjtxMessage(IsJtdxPeer?.Invoke(result.RemoteEndPoint) == true);
+                    var message = frame.DeserializeWsjtxMessage();
                     if (message is null)
                     {
                         _logger?.LogWarning("Received invalid or null WSJT-X frame from {RemoteEndpoint}, skipping.",
@@ -330,16 +314,11 @@ namespace WsjtxUtils.WsjtxUdpServer
                         _ => null // no handler for unsupported messages
                     };
 
-                    if (messageHandlingTask != null && messageHandlingTask.Status != TaskStatus.RanToCompletion)
-                    {
-                        var messageType = message.MessageType;
-                        _ = messageHandlingTask.ContinueWith(
-                            task => _logger?.LogError(task.Exception, "Handler for {MessageType} threw an exception",
-                                messageType),
-                            CancellationToken.None,
-                            TaskContinuationOptions.OnlyOnFaulted,
-                            TaskScheduler.Default);
-                    }
+                    // add logging to faulted tasks
+                    _ = messageHandlingTask?.ContinueWith(
+                        t => _logger?.LogError(t.Exception, "Handler for {MessageType} threw an exception",
+                            message.MessageType),
+                        TaskContinuationOptions.OnlyOnFaulted);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {

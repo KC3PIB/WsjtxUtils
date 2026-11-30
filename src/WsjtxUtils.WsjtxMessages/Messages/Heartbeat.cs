@@ -33,7 +33,7 @@
         }
 
         /// <summary>
-        /// Highest wire schema the sender accepts. The message header carries the schema used for this datagram.
+        /// Maximum schema number common to the client and server
         /// </summary>
         public SchemaVersion MaximumSchemaNumber { get; set; }
 
@@ -80,7 +80,7 @@
         {
             base.WriteMessage(messageWriter);
 
-            messageWriter.WriteUInt32((uint)MaximumSchemaNumber);
+            messageWriter.WriteEnum(MaximumSchemaNumber);
             messageWriter.WriteString(Version);
             messageWriter.WriteString(Revision);
         }

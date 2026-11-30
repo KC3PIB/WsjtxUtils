@@ -2,7 +2,7 @@
 
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,7 +22,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         public virtual Func<WsjtxConnectedClient, Task>? ClientConnectedCallback { get; set; }
 
         /// <summary>
-        /// Called when a Close message removes a tracked client.
+        /// A function to be executed when a WSJT-X client closes the main window
         /// </summary>
         public virtual Func<WsjtxConnectedClient, Task>? ClientClosedCallback { get; set; }
 
@@ -39,8 +39,8 @@ namespace WsjtxUtils.WsjtxUdpServer
             = new ConcurrentDictionary<string, WsjtxConnectedClient>();
 
         /// <summary>
-        /// Idle time in seconds after which a client is eligible for removal.
-        /// Expiry is checked when an incoming message updates client tracking.
+        /// The period in seconds that a connected client will exist in the
+        /// <see cref="ConnectedClients"/> with no communication
         /// </summary>
         public virtual int ConnectedClientExpiryInSeconds { get; set; } = 300; // default 5 mins
 
@@ -159,20 +159,6 @@ namespace WsjtxUtils.WsjtxUdpServer
             AddUpdateOrExpireClient(message.Id, endPoint);
             return Task.CompletedTask;
         }
-
-        /// <summary>
-        /// Handle WSJT-X <see cref="AnnotationInfo"/> messages
-        /// </summary>
-        /// <param name="server"></param>
-        /// <param name="message"></param>
-        /// <param name="endPoint"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        public virtual Task HandleAnnotationInfoMessageAsync(WsjtxUdpServer server, AnnotationInfo message, EndPoint endPoint, CancellationToken cancellationToken = default)
-        {
-            AddUpdateOrExpireClient(message.Id, endPoint);
-            return Task.CompletedTask;
-        }
         #endregion
 
         #region Private Methods
@@ -184,34 +170,38 @@ namespace WsjtxUtils.WsjtxUdpServer
         /// <param name="status"></param>
         private void AddUpdateOrExpireClient(string clientId, EndPoint endpoint, Status? status = null)
         {
-            var clients = ConnectedClients;
-            while (true)
-            {
-                if (clients.TryGetValue(clientId, out var client))
+            // add or update a connected client while updating the last communication time
+            bool isNewClient = false;
+            ConnectedClients.AddOrUpdate(clientId,
+                (id) =>
+                {
+                    var client = new WsjtxConnectedClient(id, endpoint, status);
+                    client.Status = status ?? client.Status;
+                    isNewClient = true;
+                    return client;
+                },
+                (id, client) =>
                 {
                     client.Status = status ?? client.Status;
                     client.LastCommunications = DateTime.UtcNow;
-                    break;
-                }
+                    return client;
+                });
 
-                client = new WsjtxConnectedClient(clientId, endpoint, status);
-                if (clients.TryAdd(clientId, client))
-                {
-                    ClientConnectedCallback?.Invoke(client);
-                    break;
-                }
-            }
+            // execute the client connected callback if this is a new client
+            if (isNewClient)
+                ClientConnectedCallback?.Invoke(ConnectedClients[clientId]);
 
-            // Enumerate live entries to avoid a snapshot on every packet. Remove only the entry observed.
-            var now = DateTime.UtcNow;
-            foreach (var entry in clients)
-            {
-                if ((now - entry.Value.LastCommunications).TotalSeconds > ConnectedClientExpiryInSeconds &&
-                    ((ICollection<KeyValuePair<string, WsjtxConnectedClient>>)clients).Remove(entry))
-                {
-                    ClientExpiredCallback?.Invoke(entry.Value);
-                }
-            }
+            // build a list of all clients which have not communicated with
+            // the server for the window specified in lastHeardWindowSeconds
+            // and remove those clients from the connected clients list while
+            // executing the client expired callback on each client found
+            var expiredClients = ConnectedClients.Values
+                   .Where(target => (DateTime.UtcNow - target.LastCommunications).TotalSeconds > ConnectedClientExpiryInSeconds)
+                   .Select(target => target.ClientId);
+
+            foreach (var id in expiredClients)
+                if (ConnectedClients.TryRemove(id, out WsjtxConnectedClient? target))
+                    ClientExpiredCallback?.Invoke(target);
         }
         #endregion
     }

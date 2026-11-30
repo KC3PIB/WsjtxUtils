@@ -1,7 +1,7 @@
 ﻿namespace WsjtxUtils.WsjtxMessages.Messages
 {
     /// <summary>
-    /// The color specification stored in the Qt wire format.
+    /// The type of color specified, either RGB, HSV, CMYK or HSL.
     /// </summary>
     public enum QColorSpec : byte
     {
@@ -26,7 +26,7 @@
         /// </summary>
         Hsl = 4,
         /// <summary>
-        /// Extended RGB color specification.
+        /// Red, Green, Blue, Alpha
         /// </summary>
         ExtendedRgb = 5
     }

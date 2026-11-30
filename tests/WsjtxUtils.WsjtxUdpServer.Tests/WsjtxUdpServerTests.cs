@@ -4,11 +4,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using WsjtxUtils.WsjtxMessages;
 using WsjtxUtils.WsjtxMessages.Messages;
 
 namespace WsjtxUtils.WsjtxUdpServer.Tests
@@ -17,64 +15,6 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
     [ExcludeFromCodeCoverage]
     public class WsjtxUdpServerTests
     {
-        [TestMethod]
-        [DataRow(false, false)]
-        [DataRow(false, true)]
-        [DataRow(true, false)]
-        public async Task ReceiveLoop_WhenHandlerFaults_LogsFaultAndDispatchesNextMessage(bool faultInline, bool bindAny)
-        {
-            var failure = new InvalidOperationException("Handler failed.");
-            var pendingHandler = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var nextMessage = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var logger = new ErrorLogger();
-            var handler = new Mock<IWsjtxUdpMessageHandler>();
-            handler.SetupSequence(target => target.HandleHeartbeatMessageAsync(
-                    It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(faultInline ? Task.FromException(failure) : pendingHandler.Task)
-                .Returns(() =>
-                {
-                    nextMessage.TrySetResult(true);
-                    return Task.CompletedTask;
-                });
-
-            int port;
-            using (var portProbe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
-                port = ((IPEndPoint)portProbe.Client.LocalEndPoint!).Port;
-
-            var bindAddress = bindAny ? IPAddress.Any : IPAddress.Loopback;
-            using var server = new WsjtxUdpServer(handler.Object, bindAddress, port, logger: logger);
-            var destination = new IPEndPoint(IPAddress.Loopback, port);
-            using var sender = new UdpClient();
-            var datagram = HeartbeatMessage.ToArray();
-            server.Start();
-
-            sender.Send(datagram, datagram.Length, destination);
-            sender.Send(datagram, datagram.Length, destination);
-            Assert.AreSame(nextMessage.Task, await Task.WhenAny(nextMessage.Task, Task.Delay(3000)));
-
-            if (!faultInline)
-                pendingHandler.SetException(failure);
-
-            Assert.AreSame(logger.Error.Task, await Task.WhenAny(logger.Error.Task, Task.Delay(3000)));
-            Assert.AreSame(failure, (await logger.Error.Task).GetBaseException());
-        }
-
-        private sealed class ErrorLogger : ILogger<WsjtxUdpServer>
-        {
-            public TaskCompletionSource<Exception> Error { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Error;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                if (logLevel == LogLevel.Error && exception is not null)
-                    Error.TrySetResult(exception);
-            }
-        }
-
         internal static Memory<byte> HeartbeatMessage = new(new byte[]
         {
             0xad, 0xbc, 0xcb, 0xda, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x57, 0x53,
@@ -247,52 +187,52 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
         }
 
         [TestMethod]
-        [DataRow("WSJT-X", "c19d62", false)]
-        [DataRow("JTDX", "", true)]
-        public async Task Multicast_WithClientHeartbeat_DispatchesAndRepliesToSender(string clientId, string revision,
-            bool omitRevision)
+        public void WsjtxUdpServerMulticast_WithMockMessageHandler_ParsesMessagesAndExecutesCorrectMessageHandler()
         {
-            var received = new TaskCompletionSource<Heartbeat>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var handler = new Mock<IWsjtxUdpMessageHandler>();
-            handler.Setup(target => target.HandleHeartbeatMessageAsync(
-                    It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(), It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns((WsjtxUdpServer server, Heartbeat heartbeat, EndPoint sender, CancellationToken _) =>
-                {
-                    server.SendMessageTo(sender, new Heartbeat(heartbeat.Id, "test-server", string.Empty));
-                    received.TrySetResult(heartbeat);
-                    return Task.CompletedTask;
-                });
+            // Arrange
+            var mockHandler = new Mock<IWsjtxUdpMessageHandler>();
+            mockHandler
+                .Setup(m => m.HandleHeartbeatMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(),
+                    It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask)
+                .Verifiable();
 
-            int port;
-            using (var portProbe = new UdpClient(new IPEndPoint(IPAddress.Any, 0)))
-                port = ((IPEndPoint)portProbe.Client.LocalEndPoint!).Port;
+            var logger = NullLogger<WsjtxUdpServer>.Instance;
+            using var server = new WsjtxUdpServer(
+                mockHandler.Object,
+                IPAddress.Parse("239.1.1.1"),
+                2237,
+                datagramBufferSize: 1500,
+                logger: logger
+            );
+            using var client = new UdpClient();
+            var serverEndpoint = new IPEndPoint(IPAddress.Parse("239.1.1.1"), 2237);
+            var cancellationTokenSource = new CancellationTokenSource();
 
-            var group = IPAddress.Parse("239.1.1.1");
-            using var listener = new WsjtxUdpServer(handler.Object, group, port);
-            using var client = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
-            var datagram = new byte[256];
-            var length = new Heartbeat(clientId, "test-client", revision).WriteMessageTo(datagram);
-            if (omitRevision)
-                length -= sizeof(uint); // JTDX omits the empty revision field and its length prefix.
+            // Act
+            server.Start(cancellationTokenSource);
+            client.Send(HeartbeatMessage.Span.ToArray(), HeartbeatMessage.Span.Length, serverEndpoint);
+            Thread.Sleep(500);
 
-            listener.Start();
-            client.Send(datagram, length, new IPEndPoint(group, port));
+            // Assert
+            Assert.IsTrue(server.IsRunning, "Server should be running");
+            Assert.IsTrue(server.IsMulticast, "239.1.1.1 is multicast");
 
-            var replyTask = client.ReceiveAsync();
-            var timeout = Task.Delay(TimeSpan.FromSeconds(3));
-            Assert.AreSame(received.Task, await Task.WhenAny(received.Task, timeout));
-            Assert.AreSame(replyTask, await Task.WhenAny(replyTask, timeout));
+            mockHandler.Verify(m => m.HandleHeartbeatMessageAsync(
+                It.IsAny<WsjtxUdpServer>(),
+                It.IsAny<Heartbeat>(),
+                It.IsAny<EndPoint>(),
+                It.IsAny<CancellationToken>()
+            ), Times.AtLeastOnce(), "Heartbeat handler should have been called");
 
-            var incoming = await received.Task;
-            Assert.AreEqual(clientId, incoming.Id);
-            Assert.AreEqual(revision, incoming.Revision);
-
-            var reply = (Heartbeat)((await replyTask).Buffer.AsMemory().DeserializeWsjtxMessage()!);
-            Assert.AreEqual(clientId, reply.Id);
-            Assert.AreEqual("test-server", reply.Version);
+            // Clean up
+            cancellationTokenSource.Cancel();
+            server.Stop();
+            Assert.IsFalse(server.IsRunning, "Server should be stopped");
         }
 
         [TestMethod]
+        [ExpectedException(typeof(ArgumentException))]
         public void WsjtxUdpServer_WithMockMessageHandler_ShouldThrowWhenSendMessageToCalledWithNoClientId()
         {
             // Arrange
@@ -303,11 +243,11 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
 
             // Act
             server.Start(cancellationTokenSource);
-            Assert.ThrowsExactly<ArgumentException>(() =>
-                server.SendMessageTo(new IPEndPoint(IPAddress.Loopback, 2237), new Heartbeat()));
+            server.SendMessageTo(new IPEndPoint(IPAddress.Loopback, 2237), new Heartbeat());
         }
 
         [TestMethod]
+        [ExpectedException(typeof(ArgumentException))]
         public async Task WsjtxUdpServer_WithMockMessageHandler_ShouldThrowWhenSendMessageToAsyncCalledWithNoClientId()
         {
             // Arrange
@@ -318,8 +258,7 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
 
             // Act
             server.Start(cancellationTokenSource);
-            await Assert.ThrowsExactlyAsync<ArgumentException>(async () =>
-                await server.SendMessageToAsync(new IPEndPoint(IPAddress.Loopback, 2237), new Heartbeat()));
+            await server.SendMessageToAsync(new IPEndPoint(IPAddress.Loopback, 2237), new Heartbeat());
         }
     }
 }

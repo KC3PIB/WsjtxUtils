@@ -18,7 +18,6 @@ namespace WsjtxUtils.WsjtxMessages
         {
             Type type = messageType switch
             {
-                MessageType.AnnotationInfo => typeof(AnnotationInfo),
                 MessageType.Clear => typeof(Clear),
                 MessageType.Close => typeof(Close),
                 MessageType.Configure => typeof(Configure),
@@ -32,7 +31,6 @@ namespace WsjtxUtils.WsjtxMessages
                 MessageType.QSOLogged => typeof(QsoLogged),
                 MessageType.Replay => typeof(Replay),
                 MessageType.Reply => typeof(Reply),
-                MessageType.SetTxDeltaFreq => typeof(SetTxDeltaFreq),
                 MessageType.Status => typeof(Status),
                 MessageType.SwitchConfiguration => typeof(SwitchConfiguration),
                 MessageType.WSPRDecode => typeof(WSPRDecode),
@@ -42,29 +40,17 @@ namespace WsjtxUtils.WsjtxMessages
         }
 
         /// <summary>
-        /// Deserializes a datagram using the WSJT-X status layout.
+        /// Create a WSJT-X message from the source memory
         /// </summary>
-        /// <param name="source">The complete UDP datagram.</param>
-        /// <returns>The decoded message.</returns>
-        /// <exception cref="ArgumentException">The datagram header is invalid or the message type is unknown.</exception>
-        /// <exception cref="NotImplementedException">The message type is a server-to-client command.</exception>
-        public static WsjtxMessage? DeserializeWsjtxMessage(this Memory<byte> source) =>
-            DeserializeWsjtxMessage(source, false);
-
-        /// <summary>
-        /// Deserializes a datagram using the status layout of a known peer.
-        /// </summary>
-        /// <param name="source">The complete UDP datagram.</param>
-        /// <param name="isJtdx">Whether to use the JTDX layout when decoding a <see cref="Status"/> message.</param>
-        /// <returns>The decoded message.</returns>
-        /// <exception cref="ArgumentException">The datagram header is invalid or the message type is unknown.</exception>
-        /// <exception cref="NotImplementedException">The message type is a server-to-client command.</exception>
-        public static WsjtxMessage? DeserializeWsjtxMessage(this Memory<byte> source, bool isJtdx)
+        /// <param name="source">Source memory</param>
+        /// <exception cref="NotImplementedException">Exception thrown if the message type does not implement <see cref="IWsjtxDirectionOut"/></exception>
+        /// <returns>A WSJT-X message</returns>
+        public static WsjtxMessage? DeserializeWsjtxMessage(this Memory<byte> source)
         {
             var reader = new WsjtxMessageReader(source);
             MessageType messageType = reader.PeekMessageType();
             var result = messageType.CreateDefaultMessage();
-
+            
             if (result is null)
                 return result;
 
@@ -72,10 +58,7 @@ namespace WsjtxUtils.WsjtxMessages
                 throw new NotImplementedException(
                     $"The message type {messageType} does not implement IWsjtxDirectionOut");
 
-            if (isJtdx && result is Status status)
-                status.ReadMessage(reader, isJtdx);
-            else
-                result.ReadMessage(reader);
+            result.ReadMessage(reader);
             return result;
         }
 

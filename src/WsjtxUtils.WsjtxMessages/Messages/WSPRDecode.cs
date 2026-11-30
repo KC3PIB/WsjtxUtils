@@ -10,7 +10,7 @@
     /// where each old decode in the "Band activity" window, that has
     /// not been erased, is sent in order as a one of these messages
     /// with the <see cref="WSPRDecode.New"/> field set to false. See
-    /// the <see cref="Replay"/> message for details of usage. The off
+    /// the <see cref="Replay"/> message for details of usage.The off
     /// air field indicates that the decode was decoded from a played
     /// back recording.
     /// </remarks>
@@ -31,7 +31,7 @@
         public bool New { get; set; }
 
         /// <summary>
-        /// Decode time in milliseconds since midnight.
+        /// Milli-seconds since midnight
         /// </summary>
         public uint Time { get; set; }
 
@@ -51,7 +51,7 @@
         public ulong FrequencyHz { get; set; }
 
         /// <summary>
-        /// Reported frequency drift in hertz.
+        /// Frequency drift in Hertz
         /// </summary>
         public int FrequencyDriftHz { get; set; }
 
@@ -66,7 +66,7 @@
         public string Grid { get; set; }
 
         /// <summary>
-        /// Reported transmitter power in dBm.
+        /// Remote station power
         /// </summary>
         public int Power { get; set; }
 
@@ -74,7 +74,7 @@
         /// Is OffAir decode
         /// </summary>
         /// <remarks>
-        /// Off air decodes are those that result from playing back a WAV file
+        /// Off air decodes are those that result from playing back a.WAV file
         /// </remarks>
         public bool OffAir { get; set; }
 

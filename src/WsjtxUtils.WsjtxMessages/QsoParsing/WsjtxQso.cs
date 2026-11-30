@@ -41,7 +41,7 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
         }
 
         /// <summary>
-        /// The decode time combined with the current UTC date at construction.
+        /// The date and time the message was received by the local station
         /// </summary>
         public DateTime Time { get; set; }
 
@@ -85,17 +85,17 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
         public string CallingModifier { get; set; }
 
         /// <summary>
-        /// The transmitting station’s grid locator when available.
+        /// The gridsquare of the calling station
         /// </summary>
         public string GridSquare { get; set; }
 
         /// <summary>
-        /// The transmitting station’s callsign when available.
+        /// The local callsign
         /// </summary>
         public string DECallsign { get; set; }
 
         /// <summary>
-        /// The addressed station’s callsign when available.
+        /// The remote callsign
         /// </summary>
         public string DXCallsign { get; set; }
 

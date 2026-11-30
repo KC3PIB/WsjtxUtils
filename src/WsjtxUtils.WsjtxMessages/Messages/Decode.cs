@@ -23,7 +23,7 @@
         public bool New { get; set; }
 
         /// <summary>
-        /// Decode time in milliseconds since midnight.
+        /// Milli-seconds since midnight
         /// </summary>
         public uint Time { get; set; }
 
@@ -54,7 +54,7 @@
 
         /// <summary>
         /// Low confidence decodes are flagged in protocols where the decoder
-        /// knows that a decode has a higher than normal probability
+        /// has knows that a decode has a higher than normal probability
         /// of being false, they should not be reported on publicly
         /// accessible services without some attached warning or further validation.
         /// </summary>

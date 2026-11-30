@@ -21,27 +21,6 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
         {
         }
 
-        [TestMethod]
-        public void ConcurrentHeartbeats_ForSameClient_NotifyConnectionOnce()
-        {
-            var handler = new TestWsjtxUdpServerBaseAsyncMessageHandlerImpl();
-            var heartbeat = new Heartbeat("WSJT-X", "2.9.0", "test");
-            var endpoint = new IPEndPoint(IPAddress.Loopback, 2237);
-            var connections = 0;
-            handler.ClientConnectedCallback = _ =>
-            {
-                Interlocked.Increment(ref connections);
-                return Task.CompletedTask;
-            };
-
-            Parallel.For(0, 32, _ =>
-                handler.HandleHeartbeatMessageAsync(null!, heartbeat, endpoint).GetAwaiter().GetResult());
-
-            Assert.AreEqual(1, connections);
-            Assert.AreEqual(1, handler.ConnectedClients.Count);
-            Assert.AreEqual(endpoint, handler.ConnectedClients[heartbeat.Id].Endpoint);
-        }
-
         [TestMethod()]
         public async Task
             WsjtxUdpServerLocalhost_WithMockMessageHandler_ParsesMessagesAndExecutesCorrectMessageHandler()
@@ -105,11 +84,11 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             await handler.HandleClosedMessageAsync(mockServer.Object, new Close() { Id = clientA.ClientId },
                 clientA.Endpoint);
 
-            // Verify A was removed, then wait until B is eligible for expiry.
+            // assert that connected clients list is correct and sleep to allow for expiry
             Assert.IsTrue(handler.ConnectedClients.Count == 1);
             Thread.Sleep(1000);
 
-            // A’s new status triggers a tracking update that expires B.
+            // client A reconnects and client B expires
             await handler.HandleStatusMessageAsync(mockServer.Object, new Status() { Id = clientA.ClientId },
                 clientA.Endpoint);
 

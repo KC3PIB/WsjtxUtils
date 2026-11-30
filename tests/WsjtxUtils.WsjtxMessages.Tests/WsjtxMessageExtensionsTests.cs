@@ -11,9 +11,10 @@ namespace WsjtxUtils.WsjtxMessages.Tests
     public class WsjtxMessageExtensionsTests
     {
         [TestMethod()]
+        [ExpectedException(typeof(ArgumentException))]
         public void CreateDefaultMessage_ThrowsException_WhenInvalidMessageType()
         {
-            Assert.ThrowsExactly<ArgumentException>(() => WsjtxMessageExtensions.CreateDefaultMessage((MessageType)248));
+            WsjtxMessageExtensions.CreateDefaultMessage((MessageType)248);
         }
 
         [TestMethod()]

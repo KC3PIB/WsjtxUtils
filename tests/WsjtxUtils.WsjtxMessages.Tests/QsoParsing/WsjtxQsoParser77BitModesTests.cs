@@ -10,46 +10,6 @@ namespace WsjtxUtils.WsjtxMessages.Tests.QsoParsing
     [ExcludeFromCodeCoverage]
     public class WsjtxQsoParser77BitModesTests
     {
-        [TestMethod]
-        public void ParseDecode_WithCompoundMessageAndUncertaintyMarkers_PreservesNormalizedExchange()
-        {
-            var decode = new Decode
-            {
-                Mode = "~",
-                Message = "discarded;  CQ  <K1ABC>  <?> FN42  a2 "
-            };
-
-            var qso = WsjtxQsoParser.ParseDecode(decode);
-
-            Assert.IsTrue(qso.IsCallingCQ);
-            Assert.IsTrue(qso.UsedPriori);
-            Assert.AreEqual("K1ABC", qso.DECallsign);
-            Assert.AreEqual("FN42", qso.GridSquare);
-        }
-
-        [TestMethod]
-        public void ParseDecode_WithLongFreeText_NormalizesSpacesAndUncertaintyMarkers()
-        {
-            var text = new string('X', 160);
-            var decode = new Decode { Mode = "~", Message = $"ignored; <{text}>   <?>  HELLO   WORLD " };
-
-            var qso = WsjtxQsoParser.ParseDecode(decode);
-
-            Assert.AreEqual($"{text} HELLO WORLD", qso.Report);
-            Assert.AreEqual(WsjtxQsoState.Unknown, qso.QsoState);
-        }
-
-        [TestMethod]
-        public void ParseDecode_WithLineFeedAfterGrid_ExtractsOnlyTheMatchedGrid()
-        {
-            var decode = new Decode { Mode = "~", Message = "CQ K1ABC FN42\n" };
-
-            var qso = WsjtxQsoParser.ParseDecode(decode);
-
-            Assert.AreEqual("K1ABC", qso.DECallsign);
-            Assert.AreEqual("FN42", qso.GridSquare);
-        }
-
         [TestMethod()]
         public void WsjtxQsoParser_Parses77BitModeCorrectly_WhenNAVHFContest()
         {
@@ -337,7 +297,7 @@ namespace WsjtxUtils.WsjtxMessages.Tests.QsoParsing
             Assert.AreEqual(string.Empty, qso.DXCallsign);
             Assert.AreEqual("4J0STAYHOME", qso.DECallsign);
             Assert.AreEqual(string.Empty, qso.Report);
-            Assert.AreEqual(string.Empty, qso.GridSquare);
+            Assert.AreEqual(string.Empty, qso.GridSquare);            
         }
 
         [TestMethod()]

@@ -1,7 +1,7 @@
 ﻿namespace WsjtxUtils.WsjtxMessages.Messages
 {
     /// <summary>
-    /// Message type identifiers for the WSJT-X and JTDX UDP protocols.
+    /// WSJT-X message types
     /// </summary>
     public enum MessageType : uint
     {
@@ -26,7 +26,7 @@
         /// </summary>
         Reply = 4,
         /// <summary>
-        /// A WSJT-X <see cref="QsoLogged"/> message
+        /// A WSJT-X <see cref="QSOLogged"/> message
         /// </summary>
         QSOLogged = 5,
         /// <summary>
@@ -54,7 +54,7 @@
         /// </summary>
         Location = 11,
         /// <summary>
-        /// A WSJT-X <see cref="LoggedAdif"/> message
+        /// A WSJT-X <see cref="LoggedADIF"/> message
         /// </summary>
         LoggedADIF = 12,
         /// <summary>
@@ -68,14 +68,6 @@
         /// <summary>
         /// A WSJT-X <see cref="Configure"/> message
         /// </summary>
-        Configure = 15,
-        /// <summary>
-        /// A WSJT-X callsign annotation.
-        /// </summary>
-        AnnotationInfo = 16,
-        /// <summary>
-        /// A JTDX transmit frequency offset command.
-        /// </summary>
-        SetTxDeltaFreq = 50
+        Configure = 15
     }
 }

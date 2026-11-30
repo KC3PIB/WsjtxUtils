@@ -11,14 +11,14 @@
     public class HaltTx : WsjtxMessage, IWsjtxDirectionIn
     {
         /// <summary>
-        /// Constructs a default WSJT-X HaltTx message
+        /// Constructs a default WSJT-X HaltT message
         /// </summary>
         public HaltTx() : this(string.Empty)
         {
         }
 
         /// <summary>
-        /// Constructs a default WSJT-X HaltTx message
+        /// Constructs a default WSJT-X HaltT message
         /// </summary>
         /// <param name="id"></param>
         /// <param name="autoTxOnly"></param>
@@ -28,7 +28,7 @@
         }
 
         /// <summary>
-        /// Whether to stop automatic transmission only.
+        /// Halt immediately or at the end of thecurrent transmission period
         /// </summary>
         public bool AutoTxOnly { get; set; }
 
