@@ -1,6 +1,6 @@
-# Connect a WSJT-X or JTDX client
+# Connect a WSJT-X client
 
-Use [WsjtxUtils.WsjtxUdpServer](../src/WsjtxUtils.WsjtxUdpServer/README.md) if your app needs a UDP listener. Use [WsjtxUtils.WsjtxMessages](../src/WsjtxUtils.WsjtxMessages/README.md) if you already receive UDP datagrams and want to parse them yourself.
+Use [WsjtxUtils.WsjtxUdpServer](../src/WsjtxUtils.WsjtxUdpServer/README.md) if your app needs a UDP listener. Use [WsjtxUtils.WsjtxMessages](../src/WsjtxUtils.WsjtxMessages/README.md) if you already receive UDP datagrams and want to parse them yourself. Follow the same connection steps for JTDX and use the compatibility settings below when you need its peer-specific fields.
 
 ## Verify the listener with sample traffic
 
@@ -30,20 +30,24 @@ If port `2237` is in use, append `-- 127.0.0.1 2238` to the listener command and
 
 Override the relevant methods on `WsjtxUdpServerBaseAsyncMessageHandler`. Call the base implementations to retain client tracking and the latest received status. Use the incoming message's client ID and remote endpoint when sending a directed reply. Choose the schema and permitted commands for that peer in your application. Handlers for distinct peers can run concurrently. Await `StopAsync()` outside a handler to drain accepted messages during shutdown.
 
-## Read Status from a known peer
+## Read WSJT-X Status
 
 The following examples use the current 2.0 source. Check that your package version exposes the APIs shown.
 
-For a listener dedicated to a known JTDX client, replace the quickstart’s server declaration with the setup below. Keep its port variable and startup and shutdown code. [UDP server quickstart](../src/WsjtxUtils.WsjtxUdpServer/README.md#listen-and-reply-to-heartbeats)
+For a listener dedicated to WSJT-X, replace the quickstart’s server declaration with the setup below. Keep its port variable and startup and shutdown code. [UDP server quickstart](../src/WsjtxUtils.WsjtxUdpServer/README.md#listen-and-reply-to-heartbeats)
 
 ```csharp
 using var server = new WsjtxUdpServer(new StatusHandler(), IPAddress.Loopback, port);
-server.IsJtdxPeer = static _ => true;
+server.IsJtdxPeer = static _ => false;
 ```
 
-Use a selector that returns `false` for a listener dedicated to WSJT-X. When the product is unknown, leave `IsJtdxPeer` unset. The decoder can still read shared fields and unambiguous WSJT-X fields. For a short packet that ends in a single `0` or `1`, check `JtdxTxFirst` and `HasSpecialOperationMode` before using either interpretation.
+WSJT-X sends RX and TX offsets as unsigned 32-bit values in hertz. Read them from `RXOffsetFrequencyHz` and `TXOffsetFrequencyHz`. Check `HasSpecialOperationMode` before using the special operation mode from an older or partial Status packet.
 
-Both products send RX and TX offsets in hertz. WSJT-X encodes them as unsigned 32-bit values, exposed as `RXOffsetFrequencyHz` and `TXOffsetFrequencyHz`. JTDX encodes the same fields as signed 32-bit values. When the decoder knows the peer is JTDX, use `JtdxRxOffsetFrequencyHz` and `JtdxTxOffsetFrequencyHz` to preserve negative offsets. The unsigned properties still contain the raw field values for a JTDX packet.
+### JTDX compatibility
+
+For a listener dedicated to JTDX, change the selector to `static _ => true`. JTDX sends signed offsets in the same fields. Use `JtdxRxOffsetFrequencyHz` and `JtdxTxOffsetFrequencyHz` to preserve negative values, and check `JtdxTxFirst` for the transmit-first flag.
+
+When the sender’s application is unknown, leave `IsJtdxPeer` unset. The decoder still reads shared fields and unambiguous WSJT-X extensions. If a short Status packet ends with a single `0` or `1`, the decoder leaves both interpretations of that final byte unset.
 
 Add this class after the top-level statements in the quickstart. It prints offsets when it can interpret their signedness and checks optional fields before displaying them.
 
@@ -78,14 +82,14 @@ sealed class StatusHandler : WsjtxUdpServerBaseAsyncMessageHandler
 }
 ```
 
-For direct parsing with a known peer, pass `isJtdx: true` or `isJtdx: false` to `DeserializeWsjtxMessage`. [UDP compatibility reference](udp-compatibility.md)
+For direct parsing with a known peer, pass `isJtdx: false` for WSJT-X or `isJtdx: true` for JTDX to `DeserializeWsjtxMessage`. [UDP compatibility reference](udp-compatibility.md)
 
 ## Send a command to the intended client
 
 Use the client ID and sender endpoint from a heartbeat you received from the intended peer. Call the appropriate method from an explicit application action. The examples use the default wire schema 2.
 
 - **WSJT-X** uses `AnnotationInfo` to assign a sort order to a callsign in the Fox-mode Hound queue.
-- **JTDX** uses `SetTxDeltaFreq` to set the transmit frequency offset in hertz.
+- For **JTDX compatibility**, use `SetTxDeltaFreq` to set the transmit frequency offset in hertz.
 
 Add this class after the top-level statements if you are extending the quickstart.
 
