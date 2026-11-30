@@ -18,12 +18,13 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
     public class WsjtxUdpServerTests
     {
         [TestMethod]
-        [DataRow(false, false, false)]
-        [DataRow(false, true, false)]
-        [DataRow(false, false, true)]
-        [DataRow(true, false, false)]
-        public async Task ReceiveLoop_WhenHandlerFaults_LogsFaultAndContinuesDispatch(bool faultImmediately,
-            bool bindAny, bool differentPeer)
+        [DataRow(false, false, false, false)]
+        [DataRow(false, true, false, false)]
+        [DataRow(false, false, true, false)]
+        [DataRow(true, false, false, false)]
+        [DataRow(true, false, false, true)]
+        public async Task ReceiveLoop_WhenHandlerFaults_CountsFailureAndContinuesDispatch(bool faultImmediately,
+            bool bindAny, bool differentPeer, bool throwSynchronously)
         {
             var failure = new InvalidOperationException("Handler failed.");
             var firstMessage = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -37,6 +38,8 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
                 .Returns(() =>
                 {
                     firstMessage.TrySetResult(true);
+                    if (throwSynchronously)
+                        throw failure;
                     return faultImmediately ? Task.FromException(failure) : pendingHandler.Task;
                 })
                 .Returns(() =>
@@ -89,6 +92,9 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
                 pendingHandler.TrySetResult(true);
                 await CompleteWithinTimeout(server.StopAsync());
             }
+
+            Assert.AreEqual(1L, server.ReceiveDiagnostics!.DispatchFailures);
+            Assert.AreEqual(1L, server.ReceiveDiagnostics.Dispatched);
         }
 
         [TestMethod]

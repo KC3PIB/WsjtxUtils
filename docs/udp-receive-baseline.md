@@ -21,7 +21,7 @@ Each scenario runs three trials. Paced senders send eight packets at a time and 
 - `oversizedErrors` counts socket `MessageSize` errors. `oversizedDatagrams` counts receives that exceed the configured datagram limit. The extra byte in the receive buffer lets the server reject oversized datagrams on systems that silently truncate them.
 - `dispatched`, `unique`, and `completed` reconcile successful handler calls with the sequence numbers. `missing` is the difference between sent packets and unique dispatches.
 - `peakActive` is the largest number of concurrent handler invocations.
-- For ordered dispatch, `queued` counts successful admissions, `peakQueued` is the maximum observed queue depth, and `saturations` counts waits for space. `dispatchFailures` counts synchronous handler failures. Active handlers and the single producer waiting to enqueue may hold messages outside the queue capacity.
+- For ordered dispatch, `queued` counts successful admissions, `peakQueued` is the maximum observed queue depth, and `saturations` counts waits for space. `dispatchFailures` counts handlers that fail or cancel, whether during invocation or after returning a task. Active handlers and the single producer waiting to enqueue may hold messages outside the queue capacity.
 - Latency percentiles are calculated for received messages. Send-to-dispatch includes time waiting in the socket buffer. Handler time includes the synchronous prefix and any asynchronous delay.
 
 ## Historical baseline results

@@ -86,7 +86,7 @@ namespace WsjtxUtils.WsjtxUdpServer
         public int SocketReceiveBufferSize { get; private set; }
 
         /// <summary>
-        /// Is the server currently running
+        /// Whether the server is running or draining accepted messages during shutdown.
         /// </summary>
         public bool IsRunning => _isRunning;
 
@@ -550,36 +550,32 @@ namespace WsjtxUtils.WsjtxUdpServer
         private async Task DispatchQueuedMessageAsync(WsjtxMessage message, EndPoint endpoint,
             UdpReceiveDiagnostics? diagnostics, CancellationToken cancellationToken)
         {
-            Task? handler;
+            Task? handler = null;
             try
             {
                 handler = DispatchMessage(message, endpoint, cancellationToken);
+                if (handler is null)
+                {
+                    if (diagnostics is not null)
+                        Interlocked.Increment(ref diagnostics.Unsupported);
+                    return;
+                }
+
+                await handler.ConfigureAwait(false);
+                if (diagnostics is not null)
+                    Interlocked.Increment(ref diagnostics.Dispatched);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (handler?.IsCanceled == true || cancellationToken.IsCancellationRequested)
             {
                 if (diagnostics is not null)
                     Interlocked.Increment(ref diagnostics.DispatchFailures);
-                return;
             }
             catch (Exception exception)
             {
                 if (diagnostics is not null)
                     Interlocked.Increment(ref diagnostics.DispatchFailures);
-                _logger.LogError(exception, "Handler for {MessageType} threw an exception", message.MessageType);
-                return;
+                _logger.LogError(exception, "Handler for {MessageType} failed.", message.MessageType);
             }
-
-            if (handler is null)
-            {
-                if (diagnostics is not null)
-                    Interlocked.Increment(ref diagnostics.Unsupported);
-                return;
-            }
-
-            if (diagnostics is not null)
-                Interlocked.Increment(ref diagnostics.Dispatched);
-            if (handler.Status != TaskStatus.RanToCompletion)
-                await ObserveHandlerAsync(handler, message.MessageType).ConfigureAwait(false);
         }
 
         private Task? DispatchMessage(WsjtxMessage message, EndPoint remoteEndpoint, CancellationToken cancellationToken) =>
@@ -603,24 +599,8 @@ namespace WsjtxUtils.WsjtxUdpServer
                 MessageType.WSPRDecode => _messageHandler.HandleWSPRDecodeMessageAsync(this,
                     (WSPRDecode)message,
                     remoteEndpoint, cancellationToken),
-                _ => null // no handler for unsupported messages
+                _ => null
             };
-
-        private async Task ObserveHandlerAsync(Task handler, MessageType messageType)
-        {
-            try
-            {
-                await handler.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (handler.IsCanceled)
-            {
-                // A canceled handler has finished and does not need to be reported as a fault.
-            }
-            catch (Exception exception)
-            {
-                _logger.LogError(exception, "Handler for {MessageType} threw an exception", messageType);
-            }
-        }
 
         #endregion
 

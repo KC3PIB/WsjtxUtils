@@ -26,7 +26,6 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
             using var server = StartServer(handler, diagnostics);
             using var sender = new UdpClient(AddressFamily.InterNetwork);
 
-            // An invalid header remains invalid even if the OS truncates the datagram.
             var malformed = new byte[1];
             var oversized = new byte[WsjtxUdpServer.DefaultMtu + 64];
             await sender.SendAsync(malformed, malformed.Length, server.LocalEndpoint);
