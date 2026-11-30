@@ -6,6 +6,8 @@
 | ------- | ------------------ |
 | 1.0.x   | :white_check_mark: |
 
+We also welcome vulnerability reports for `2.0.0` prereleases.
+
 ## Reporting a Vulnerability
 
 Report suspected vulnerabilities privately using the [GitHub vulnerability report form](https://github.com/KC3PIB/WsjtxUtils/security/advisories/new).
