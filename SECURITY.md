@@ -8,4 +8,6 @@
 
 ## Reporting a Vulnerability
 
-If you find a vulnerability or a potential vulnerability, please create a [bug report](https://github.com/KC3PIB/WsjtxUtils/issues/new?assignees=&labels=&template=bug_report.md&title=) or pull request for the issue.
+Report suspected vulnerabilities privately using the [GitHub vulnerability report form](https://github.com/KC3PIB/WsjtxUtils/security/advisories/new).
+
+Include the affected package and version, the potential impact, and enough detail for maintainers to investigate. Keep vulnerability details in the private report while maintainers assess the issue and coordinate disclosure.
