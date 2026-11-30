@@ -21,10 +21,10 @@ namespace WsjtxUtils.WsjtxMessages.Tests
         {
             var message = WsjtxMessageExtensions.DeserializeWsjtxMessage(StatusTests.StatusMessageNotTxing);
             Assert.IsInstanceOfType(message, typeof(Status));
-            Assert.AreEqual(message.MagicNumber, 0xadbccbda);
-            Assert.AreEqual(message.SchemaVersion, SchemaVersion.Version2);
-            Assert.AreEqual(message.MessageType, MessageType.Status);
-            Assert.AreEqual(message.Id, "WSJT-X");
+            Assert.AreEqual(0xadbccbda, message.MagicNumber);
+            Assert.AreEqual(SchemaVersion.Version2, message.SchemaVersion);
+            Assert.AreEqual(MessageType.Status, message.MessageType);
+            Assert.AreEqual("WSJT-X", message.Id);
         }
     }
 }
