@@ -429,84 +429,83 @@ namespace WsjtxUtils.WsjtxUdpServer.Tests
         });
 
         [TestMethod]
-        public void WsjtxUdpServerLocalhost_WithMockMessageHandler_ParsesMessagesAndExecutesCorrectMessageHandler()
+        public async Task WsjtxUdpServerLocalhost_WithMockMessageHandler_ParsesMessagesAndExecutesCorrectMessageHandler()
         {
-            // Arrange
+            var messages = new[]
+            {
+                HeartbeatMessage, StatusMessage, DecodeMessage, ClearMessage,
+                OsoLoggedMessage, CloseMessage, WSPRDecodeMessage, LoggedAdiMessage
+            };
+            var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var remaining = messages.Length;
             var mockHandler = new Mock<IWsjtxUdpMessageHandler>();
             mockHandler
                 .Setup(m => m.HandleHeartbeatMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<Heartbeat>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
             mockHandler
                 .Setup(m => m.HandleStatusMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<Status>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
             mockHandler
                 .Setup(m => m.HandleDecodeMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<Decode>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
             mockHandler
                 .Setup(m => m.HandleClearMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<Clear>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
             mockHandler
                 .Setup(m => m.HandleQsoLoggedMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<QsoLogged>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
             mockHandler
                 .Setup(m => m.HandleClosedMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<Close>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
             mockHandler
                 .Setup(m => m.HandleWSPRDecodeMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<WSPRDecode>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
             mockHandler
                 .Setup(m => m.HandleLoggedAdifMessageAsync(It.IsAny<WsjtxUdpServer>(), It.IsAny<LoggedAdif>(),
                     It.IsAny<EndPoint>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask)
+                .Returns(MarkDispatch)
                 .Verifiable();
 
-            var port = new Random().Next(1024, 65534);
-            var logger = NullLogger<WsjtxUdpServer>.Instance;
-
-            using var server = new WsjtxUdpServer(
-                mockHandler.Object,
-                IPAddress.Loopback,
-                port,
-                datagramBufferSize: 1500,
-                logger: logger
-            );
+            var endpoint = GetLoopbackEndpoint();
+            using var server = new WsjtxUdpServer(mockHandler.Object, endpoint.Address, endpoint.Port);
             using var client = new UdpClient();
-            var serverEndpoint = new IPEndPoint(IPAddress.Loopback, port);
-            var cancellationTokenSource = new CancellationTokenSource();
+            server.Start();
+            try
+            {
+                foreach (var message in messages)
+                    client.Send(message.ToArray(), message.Length, endpoint);
 
-            // Act
-            server.Start(cancellationTokenSource);
+                await CompleteWithinTimeout(completed.Task);
+                Assert.IsTrue(server.IsRunning, "Server should be running");
+                Assert.IsFalse(server.IsMulticast, "Loopback should not be multicast");
+                mockHandler.Verify();
+            }
+            finally
+            {
+                await CompleteWithinTimeout(server.StopAsync());
+            }
 
-            client.Send(HeartbeatMessage.Span.ToArray(), HeartbeatMessage.Span.Length, serverEndpoint);
-            client.Send(StatusMessage.Span.ToArray(), StatusMessage.Span.Length, serverEndpoint);
-            client.Send(DecodeMessage.Span.ToArray(), DecodeMessage.Span.Length, serverEndpoint);
-            client.Send(ClearMessage.Span.ToArray(), ClearMessage.Span.Length, serverEndpoint);
-            client.Send(OsoLoggedMessage.Span.ToArray(), OsoLoggedMessage.Span.Length, serverEndpoint);
-            client.Send(CloseMessage.Span.ToArray(), CloseMessage.Span.Length, serverEndpoint);
-            client.Send(WSPRDecodeMessage.Span.ToArray(), WSPRDecodeMessage.Span.Length, serverEndpoint);
-            client.Send(LoggedAdiMessage.Span.ToArray(), LoggedAdiMessage.Span.Length, serverEndpoint);
+            Task MarkDispatch()
+            {
+                if (Interlocked.Decrement(ref remaining) == 0)
+                    completed.TrySetResult(true);
 
-            // Assert
-            Assert.IsTrue(server.IsRunning, "Server should be running");
-            Assert.IsFalse(server.IsMulticast, "Loopback should not be multicast");
-
-            Thread.Sleep(500); // allow processing
-
-            mockHandler.Verify();
+                return Task.CompletedTask;
+            }
         }
 
         [TestMethod]
