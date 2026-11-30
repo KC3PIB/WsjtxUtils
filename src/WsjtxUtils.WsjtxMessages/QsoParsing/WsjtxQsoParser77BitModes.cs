@@ -223,15 +223,6 @@ namespace WsjtxUtils.WsjtxMessages.QsoParsing
             return true;
         }
 
-        private static bool IsMatch(Regex regex, ReadOnlySpan<char> text)
-        {
-#if NET7_0_OR_GREATER
-            return regex.IsMatch(text);
-#else
-            return regex.IsMatch(text.ToString());
-#endif
-        }
-
         private static bool TryMatch(Regex regex, ReadOnlySpan<char> text, out string value)
         {
 #if NET7_0_OR_GREATER
