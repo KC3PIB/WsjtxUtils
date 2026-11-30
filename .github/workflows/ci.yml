@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  required:
+    name: required
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET 9
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build the solution
+        run: dotnet build WsjtxUtils.sln -c Release
+
+      - name: Test on .NET 9 and .NET Framework 4.8
+        shell: pwsh
+        run: |
+          foreach ($framework in @('net9.0', 'net48')) {
+            dotnet test WsjtxUtils.sln -c Release -f $framework --no-build --no-restore -m:1 --blame-hang-timeout 60s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
