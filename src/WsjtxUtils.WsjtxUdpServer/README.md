@@ -26,7 +26,7 @@ try
 {
     server.Start();
     await shutdown.Task;
-    server.Stop();
+    await server.StopAsync();
 }
 finally
 {
