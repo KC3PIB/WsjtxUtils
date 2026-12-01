@@ -25,13 +25,23 @@ For type 51, the reviewed JTDX implementation reads a direction string followed 
 
 The UDP listener skips malformed datagrams and unsupported message IDs. Applications calling `DeserializeWsjtxMessage` directly should handle its documented decoding exceptions.
 
-The default decoder reads shared status fields and unambiguous WSJT-X extensions. A lone trailing byte of `0` or `1` can mean either a WSJT-X special operation mode or a JTDX transmit-first flag. In that case, `HasSpecialOperationMode` is false and `JtdxTxFirst` is null. Check `HasSpecialOperationMode` before treating the default `SpecialOperationMode.NONE` as a reported value.
+Read RX and TX offsets through `RXOffsetFrequencyHz` and `TXOffsetFrequencyHz` for either peer. WsjtxUtils reads those 32 bits as `uint`. JTDX declares signed offsets on the wire, so a value encoded as `-125` is exposed as `4,294,967,171`.
 
-When the sender is known, configure `WsjtxUdpServer.IsJtdxPeer` before starting the server or pass `isJtdx` to `DeserializeWsjtxMessage`. Use `true` for JTDX to expose signed offsets and the transmit-first flag, or `false` for WSJT-X to decode its operation mode in a short packet.
+Configure `WsjtxUdpServer.IsJtdxPeer` before starting the listener, or pass `isJtdx` when decoding a datagram directly.
 
-For QSOLogged, optional fields depend on the peer and build. WSJT-X packets from the reviewed revision can include satellite name, satellite mode, and receive frequency. Read each optional field only when it has a value.
+| Peer | Selector result | Status fields after Fast Mode |
+| --- | --- | --- |
+| Known WSJT-X | `false` | Special operation mode and any additional WSJT-X fields present. Check `HasSpecialOperationMode` before using the mode. |
+| Known JTDX | `true` | `JtdxTxFirst` contains the transmit-first setting when the packet includes it. |
+| Unknown | Leave the selector unset | The decoder reads unambiguous WSJT-X fields. When the only byte after Fast Mode is `0` or `1`, `HasSpecialOperationMode` is false and `JtdxTxFirst` is null. |
+
+WSJT-X exposes its transmit-period selection in the application UI. UDP Status carries the period length and current transmit state. JTDX explicitly sends the first-period selection. [WSJT-X Status serializer](https://github.com/WSJTX/wsjtx/blob/master/Network/MessageClient.cpp#L543-L562) · [JTDX Status serializer](https://github.com/jtdx-project/jtdx/blob/master/MessageClient.cpp#L380-L395)
 
 Outgoing messages default to schema 2. The heartbeat exposes the peer's advertised maximum, which is separate from the datagram's schema. WsjtxUtils leaves heartbeat replies, schema negotiation, and command selection to the application. Address replies to the incoming client ID and sender endpoint.
+
+## Shorter JTDX payloads
+
+The reviewed JTDX Heartbeat ends after the application version. Its QSOLogged packet ends after My Grid. WsjtxUtils reads the shared fields and accepts both shorter packets. WSJT-X builds can append a heartbeat revision and QSO fields such as contest exchanges, propagation mode, satellite details, and receive frequency. [JTDX heartbeat writer](https://github.com/jtdx-project/jtdx/blob/master/MessageClient.cpp#L231-L242) · [JTDX QSO writer](https://github.com/jtdx-project/jtdx/blob/master/MessageClient.cpp#L435-L449) · [WSJT-X client source](https://github.com/WSJTX/wsjtx/blob/master/Network/MessageClient.cpp)
 
 ## Verification
 

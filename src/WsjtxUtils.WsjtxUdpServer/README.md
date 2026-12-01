@@ -90,7 +90,7 @@ Await `StopAsync()` outside a message handler to drain accepted work. Handlers r
 
 - To listen on multicast, pass the group address to the server constructor and configure WSJT-X to send to the same group and port.
 - The base handler tracks clients by ID and stores their last received status. The first tracked endpoint owns an ID until it closes or expires. Messages from other endpoints with that ID cannot refresh or close the record. It checks for idle clients as messages arrive, at most once per second for positive expiry thresholds. Treat the exposed client records as read-only while the server runs. The default expiry threshold is five minutes.
-- The server reads WSJT-X and JTDX heartbeats and shared status fields automatically. Set `IsJtdxPeer` for known endpoints if you need JTDX signed offsets or the transmit-first flag.
+- The server reads WSJT-X and JTDX heartbeats and shared status fields automatically. Set `IsJtdxPeer` for known endpoints if you need the JTDX transmit-first flag. Both clients use the same unsigned offset properties.
 - Use the sender endpoint and the client ID from an incoming message when addressing a reply. Schema negotiation and command selection are application responsibilities.
 
 [Console and GPS examples](https://github.com/KC3PIB/WsjtxUtils#run-the-examples) · [Report an issue](https://github.com/KC3PIB/WsjtxUtils/issues)
