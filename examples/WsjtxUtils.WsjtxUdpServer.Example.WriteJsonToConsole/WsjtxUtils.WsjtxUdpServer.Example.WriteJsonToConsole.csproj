@@ -27,15 +27,15 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0'">
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
-    <PackageReference Include="System.Text.Json" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' != 'net10.0' And '$(TargetFramework)' != 'net11.0'">
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.23" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="9.0.23" />
-    <PackageReference Include="System.Text.Json" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

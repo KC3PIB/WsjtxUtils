@@ -35,7 +35,7 @@
 
   <ItemGroup Condition=" '$(TargetFramework)' == 'net48' ">
     <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
-    <PackageReference Include="System.Threading.Channels" Version="11.0.0" />
+    <PackageReference Include="System.Threading.Channels" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

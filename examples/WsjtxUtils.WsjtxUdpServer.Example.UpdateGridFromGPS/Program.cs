@@ -8,7 +8,9 @@ int baudRate = args.Length >= 2 ? int.Parse(args[1]) : 9600;
 IPAddress address = args.Length >= 3 ? IPAddress.Parse(args[2]) : IPAddress.Loopback;
 int port = args.Length >= 4 ? int.Parse(args[3]) : 2237;
 
-using var gps = new SerialPortDevice(new SerialPort(comPort, baudRate));
+using var serialPort = new SerialPort(comPort, baudRate);
+serialPort.Open();
+using var gps = new StreamDevice(serialPort.BaseStream);
 using var shutdown = new CancellationTokenSource();
 var autoGrid = new AutoGridFromGPS(gps, address, port);
 

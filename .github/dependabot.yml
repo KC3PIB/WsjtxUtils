@@ -10,8 +10,24 @@ updates:
     schedule:
       interval: "daily"
     target-branch: "development"
+    # These packages use different major versions across target frameworks.
+    # Review major upgrades manually so older targets stay supported.
+    ignore:
+      - dependency-name: "System.Text.Json"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.IO.Ports"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.Logging*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.NET.Test.Sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "MSTest.*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/" 
     schedule:
       interval: "daily"
     target-branch: "development"
+    groups:
+      codeql:
+        patterns: ["github/codeql-action*"]
