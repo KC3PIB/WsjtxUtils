@@ -24,7 +24,7 @@
 
   <ItemGroup>
     <PackageReference Include="SharpGIS.NmeaParser" Version="3.0.0" />
-    <PackageReference Include="System.IO.Ports" Version="10.0.16" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
+    <PackageReference Include="System.IO.Ports" Version="11.0.1" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
     <PackageReference Include="System.IO.Ports" Version="11.0.1" Condition="'$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0'" />
   </ItemGroup>
 
